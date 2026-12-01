@@ -259,13 +259,29 @@ private class UsbSerialTcpBridge(
 await writeFile(bridgePath, bridgeSource, "utf8");
 
 let rootGradle = await readFile(rootGradlePath, "utf8");
-// Tauri 2.11's template still pins 1.9.25, but its current AndroidX graph contains
-// Kotlin 2.2 metadata. KGP 2.2.21 supports the template's Gradle 8.14 / AGP 8.11 pair.
-const oldKotlinPlugin = 'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:1.9.25")';
-const compatibleKotlinPlugin = 'classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.21")';
-if (!rootGradle.includes(compatibleKotlinPlugin)) {
-  requireMarker(rootGradle, oldKotlinPlugin, rootGradlePath);
-  rootGradle = rootGradle.replace(oldKotlinPlugin, compatibleKotlinPlugin);
+// Older Tauri templates pin KGP 1.9.25 while the current AndroidX graph contains
+// Kotlin 2.2 metadata, and newer templates pin 2.2.10. Raise any older KGP to 2.2.21,
+// which supports both the Gradle 8 / AGP 8 and Gradle 9 / AGP 9 template pairs.
+const minimumKotlinPlugin = [2, 2, 21];
+const kotlinPluginPattern = /classpath\("org\.jetbrains\.kotlin:kotlin-gradle-plugin:(\d+)\.(\d+)\.(\d+)"\)/;
+const kotlinPlugin = rootGradle.match(kotlinPluginPattern);
+if (!kotlinPlugin) {
+  throw new Error(`Unsupported Android template: Kotlin Gradle plugin classpath not found in ${rootGradlePath}`);
+}
+const kotlinPluginVersion = kotlinPlugin.slice(1, 4).map(Number);
+const isOlderKotlinPlugin = (() => {
+  for (let index = 0; index < minimumKotlinPlugin.length; index += 1) {
+    if (kotlinPluginVersion[index] !== minimumKotlinPlugin[index]) {
+      return kotlinPluginVersion[index] < minimumKotlinPlugin[index];
+    }
+  }
+  return false;
+})();
+if (isOlderKotlinPlugin) {
+  rootGradle = rootGradle.replace(
+    kotlinPlugin[0],
+    `classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:${minimumKotlinPlugin.join(".")}")`,
+  );
 }
 if (!rootGradle.includes('maven(url = "https://jitpack.io")')) {
   const projectRepositories = /allprojects\s*\{[\s\S]*?repositories\s*\{/;
