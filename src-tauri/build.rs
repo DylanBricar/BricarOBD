@@ -1,9 +1,6 @@
 fn main() {
+    // tauri-build >= 2.8 links the Windows resource (including the Common-Controls v6
+    // app manifest) into every target, so integration test executables using
+    // MockRuntime get the activation manifest without extra linker arguments.
     tauri_build::build();
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        // MockRuntime pulls in the same v6 menu API as the application. Integration
-        // test executables need its activation manifest as well (TaskDialogIndirect).
-        println!("cargo:rustc-link-arg-tests=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg-tests=/MANIFESTDEPENDENCY:type='win32' name='Microsoft.Windows.Common-Controls' version='6.0.0.0' processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'");
-    }
 }

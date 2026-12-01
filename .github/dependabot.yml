@@ -9,6 +9,11 @@ updates:
       time: "06:00"
       timezone: Europe/Brussels
     open-pull-requests-limit: 5
+    ignore:
+      # TypeScript 7 is excluded by typescript-eslint 8.74 (peer typescript <6.1.0).
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       production-minor-and-patch:
         dependency-type: production
