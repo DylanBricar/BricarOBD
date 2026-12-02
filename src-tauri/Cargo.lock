@@ -218,7 +218,7 @@ dependencies = [
 
 [[package]]
 name = "bricarobd"
-version = "2.0.32"
+version = "2.0.33"
 dependencies = [
  "base64 0.23.1",
  "btleplug",
