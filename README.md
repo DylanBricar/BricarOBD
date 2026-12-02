@@ -159,7 +159,7 @@ The macOS build produces a `.app` bundle and `.dmg` installer:
 ```bash
 pnpm tauri build
 # Output: src-tauri/target/release/bundle/macos/BricarOBD.app
-# Output: src-tauri/target/release/bundle/dmg/BricarOBD_2.0.0_aarch64.dmg
+# Output: src-tauri/target/release/bundle/dmg/BricarOBD_<version>_aarch64.dmg
 ```
 
 ### Android
@@ -201,7 +201,7 @@ published.
 BricarOBD implements a multi-layered safety system:
 
 1. **SafetyGuard** — default-deny policy blocks all write services in normal mode
-2. **Advanced mode** — write services (2E, 2F, 30, 31) require explicit user confirmation
+2. **Advanced mode** — write services (2E, 2F, 30, 31), actuator tests and regenerations stay disabled until an exact verified vehicle/ECU profile is available
 3. **Always blocked** — ECUReset, SecurityAccess, Download/Upload, WriteMemory, CommControl
 4. **AT command filter** — dangerous AT commands (ATMA, ATBD, ATBI, ATPP, ATWS) always blocked
 5. **Path validation** — file exports confined to `BricarOBD_Exports/` directory
