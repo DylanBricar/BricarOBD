@@ -189,18 +189,12 @@ describe("ManualVinInput", () => {
     expect((okButton as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("enforces maxLength of 17", () => {
-    const showToast = vi.fn();
-    render(
-      <ManualVinInput
-        value="VF3LCBHZ6JS123456"
-        onChange={vi.fn()}
-        showToast={showToast}
-      />
-    );
-
-    const input = screen.getByPlaceholderText("VF3LCBHZ6JS123456") as HTMLInputElement;
-    expect(input.maxLength).toBe(17);
+  it("keeps at most 17 characters", async () => {
+    const onChange = vi.fn();
+    render(<ManualVinInput value="" onChange={onChange} showToast={vi.fn()} />);
+    await userEvent.click(screen.getByRole("textbox"));
+    await userEvent.paste("VF3LCBHZ6JS123456789");
+    expect(onChange).toHaveBeenLastCalledWith("VF3LCBHZ6JS123456");
   });
 
   it("accepts a VIN pasted with spaces and dashes", async () => {
