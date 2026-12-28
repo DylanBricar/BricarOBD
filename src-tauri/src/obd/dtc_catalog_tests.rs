@@ -85,6 +85,7 @@ fn is_restraint(code: &str) -> bool {
     code.starts_with("B00")
         || (!code.starts_with('P')
             && !description.contains("motor stalled")
+            && !description.contains("air suspension")
             && contains_any(
                 &description,
                 &[
@@ -132,6 +133,12 @@ fn is_high_voltage(code: &str) -> bool {
                 "dc-dc",
                 "dc/dc",
                 "insulation",
+                "cell short",
+                "charging circuit error",
+                "bms",
+                "li-ion battery",
+                "battery energy control",
+                "external charging",
             ],
         )
 }
@@ -167,10 +174,83 @@ fn restraint_codes_only_send_to_a_professional() {
 
 #[test]
 fn high_voltage_codes_warn_before_anything_else() {
-    for code in ["P0A0A", "P0AA6", "P0A80"] {
+    for code in ["P0A0A", "P0AA6", "P0A80", "C18D4"] {
         assert!(is_high_voltage(code), "{code}");
     }
     assert_only_professionals(is_high_voltage, &["risk of death", "danger de mort"], 400);
+}
+
+#[test]
+fn a_warning_names_the_danger_of_the_faulty_part() {
+    const AIRBAG: &[&str] = &["it can deploy", "peut se déclencher"];
+    const BRAKES: &[&str] = &["the brakes or the steering", "le freinage ou la direction"];
+    const COMPRESSED_AIR: &[&str] = &["never open an air line", "aucun raccord d'air"];
+    let mut checked = 0;
+    for (code, tips) in DTC_REPAIR_TIPS.iter() {
+        let description = text(code, "en").to_lowercase();
+        let expected = if description.contains("air suspension") {
+            COMPRESSED_AIR
+        } else if contains_any(&description, &["booster", "parking brake control module"])
+            && !code.starts_with('B')
+        {
+            BRAKES
+        } else {
+            continue;
+        };
+        checked += 1;
+        for check in quick_checks(tips) {
+            assert!(contains_any(&check, expected), "{code}: {check}");
+            assert!(!contains_any(&check, AIRBAG), "{code}: {check}");
+        }
+    }
+    assert!(checked >= 110, "only {checked} codes");
+}
+
+/// "Measure nothing" followed by "test with a multimeter" would cancel the warning.
+#[test]
+fn a_do_not_touch_warning_stands_alone() {
+    const DO_NOT_TOUCH: &[&str] = &[
+        "risk of death",
+        "danger de mort",
+        "it can deploy",
+        "peut se déclencher",
+    ];
+    const HANDS_ON: &[&str] = &[
+        "multim",
+        "check",
+        "test",
+        "inspect",
+        "measure",
+        "verify",
+        "disconnect",
+        "replace",
+        "clean",
+        "vérifi",
+        "mesurer",
+        "débrancher",
+        "remplacer",
+        "nettoyer",
+        "contrôler",
+    ];
+    const WARNINGS: &[&str] = &[
+        "do not touch, unplug or measure",
+        "do not test, unplug or measure",
+        "have it checked by a professional",
+        "ne testez, ne débranchez et ne mesurez",
+        "faites contrôler le véhicule",
+        "faites-le contrôler",
+    ];
+    for (code, tips) in DTC_REPAIR_TIPS.iter() {
+        for check in quick_checks(tips) {
+            if !contains_any(&check, DO_NOT_TOUCH) {
+                continue;
+            }
+            let rest = WARNINGS
+                .iter()
+                .fold(check.clone(), |rest, warning| rest.replace(warning, ""));
+            assert!(!contains_any(&rest, HANDS_ON), "{code}: {check}");
+        }
+    }
 }
 
 #[test]
