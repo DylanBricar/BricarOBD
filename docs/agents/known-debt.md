@@ -32,11 +32,14 @@
   third of the French texts are still in English, and generic B0/C0 texts have
   no source. Manufacturer codes carry a warning because their meaning depends on
   the make.
+- `PID_FAIL_COUNT` in `dashboard.rs` is filled and reset but no longer decides
+  anything: silent parameters stay in the rotation.
 - `check_anomalies` and `get_vehicle_info_extended` are registered but no page
   calls them.
 - Physical validation per [HARDWARE_VALIDATION.md](../HARDWARE_VALIDATION.md) is
   still required before claiming adapter or vehicle compatibility.
 - Upstream informational advisories remain visible in `cargo audit`
-  (`proc-macro-error` unmaintained, GLib unsoundness through GTK).
+  (`proc-macro-error`, `chrono`, `zvariant` and `zbus_names` unmaintained, GLib
+  unsoundness through GTK).
 - Release builds download the full 503 MB database for desktop and Android;
   moving the mobile catalog to a compressed first-launch download is pending.
