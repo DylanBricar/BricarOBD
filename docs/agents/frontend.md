@@ -15,8 +15,8 @@ Applies to `src/**/*.{ts,tsx}`.
 - Connection state: custom store in `stores/connection.ts`, subscribed through
   `useEffect` (not `useState`) to avoid leaks. Vehicle data: `useVehicleData()`
   in `stores/vehicle.ts`.
-- `pollingModeRef` and `manufacturerRef` track demo vs real; `changeRefreshRate`
-  respects the current mode.
+- Polling has one source at a time: `manufacturerRef` is null in demo mode, and
+  `changeRefreshRate` keeps the current source.
 - Every `useEffect` cleans up intervals, listeners, subscriptions, timers,
   `FileReader` and object URLs. Keep interval ids in refs. Restore any
   `console.log` override on cleanup.
