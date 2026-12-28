@@ -59,7 +59,7 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
         if has_cache {
             dev_log::log_info("dashboard", &format!(
                 "VIN cache hit for {}: {} failed PIDs, {} failed DIDs to skip",
-                vin, failed_pids.len(), failed_dids.len()
+                crate::obd::vin::mask_vin(&vin), failed_pids.len(), failed_dids.len()
             ));
         } else {
             dev_log::log_info("dashboard", &format!("Starting full vehicle parameter discovery for '{}'", manufacturer));
@@ -210,7 +210,7 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
             if let Err(e) = vin_cache::save_cache(&cache) {
                 dev_log::log_warn("dashboard", &format!("Failed to save VIN cache: {}", e));
             } else {
-                dev_log::log_info("dashboard", &format!("VIN cache saved for {}", vin));
+                dev_log::log_info("dashboard", &format!("VIN cache saved for {}", crate::obd::vin::mask_vin(&vin)));
             }
         }
 

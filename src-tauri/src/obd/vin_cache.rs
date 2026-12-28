@@ -136,7 +136,11 @@ pub fn load_cache(vin: &str) -> Option<VinCache> {
     if age_days > CACHE_TTL_DAYS {
         crate::obd::dev_log::log_warn(
             "vin_cache",
-            &format!("VIN cache for {} is {} days old, refreshing", vin, age_days),
+            &format!(
+                "VIN cache for {} is {} days old, refreshing",
+                crate::obd::vin::mask_vin(vin),
+                age_days
+            ),
         );
         return None;
     }

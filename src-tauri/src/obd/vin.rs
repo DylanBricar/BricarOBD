@@ -113,9 +113,25 @@ fn decode_year(vin: &str, current_year: u16) -> u16 {
     }
 }
 
+/// VIN for the logs, which users copy into bug reports: maker and last digits only
+pub fn mask_vin(vin: &str) -> String {
+    match (vin.get(..3), vin.get(vin.len().saturating_sub(3)..)) {
+        (Some(maker), Some(serial)) if vin.len() > 6 => format!("{maker}…{serial}"),
+        _ => "(none)".to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_masked_vin_does_not_identify_the_vehicle() {
+        assert_eq!(mask_vin("VF3LCBHZ6JS123456"), "VF3…456");
+        for unusable in ["", "VF3", "é"] {
+            assert_eq!(mask_vin(unusable), "(none)");
+        }
+    }
 
     #[test]
     fn test_decode_vin_basic() {

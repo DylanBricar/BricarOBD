@@ -111,7 +111,10 @@ pub fn save_session_cmd(
         "db",
         &format!(
             "save_session_cmd: vin='{}', make='{}', model='{}', dtc_count={}",
-            vin, make, model, dtc_count
+            crate::obd::vin::mask_vin(&vin),
+            make,
+            model,
+            dtc_count
         ),
     );
     with_db(|db| db.save_session(&vin, &make, &model, dtc_count, &notes, &data))
