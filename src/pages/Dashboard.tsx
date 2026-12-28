@@ -98,8 +98,11 @@ export default function Dashboard({ pidData }: DashboardProps) {
   const [selectedGauges, setSelectedGauges] = useState<number[]>(() => {
     try {
       const s = localStorage.getItem("bricarobd_dashboard_gauges");
-      if (s) return JSON.parse(s);
-    } catch {}
+      const saved: unknown = s ? JSON.parse(s) : null;
+      if (Array.isArray(saved)) return saved.filter((pid) => typeof pid === "number").slice(0, MAX_GAUGES);
+    } catch {
+      // An unreadable choice falls back to the default gauges.
+    }
     return DEFAULT_GAUGES;
   });
   const [showConfig, setShowConfig] = useState(false);

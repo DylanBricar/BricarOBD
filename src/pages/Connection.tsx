@@ -42,8 +42,8 @@ const STORAGE_KEY = "bricarobd_vin_history";
 
 function loadVinHistory(): VinHistoryEntry[] {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const saved: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((entry) => typeof entry?.vin === "string") : [];
   } catch {
     return [];
   }
