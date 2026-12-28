@@ -41,7 +41,11 @@ impl SafetyGuard {
     /// "2E F1 90" → 0x2E, "2EF190" → 0x2E, "22 F1 90" → 0x22
     fn parse_service_id(command: &str) -> Option<u8> {
         let trimmed = command.trim().to_uppercase();
-        if trimmed.is_empty() {
+        if trimmed.is_empty()
+            || !trimmed
+                .chars()
+                .all(|character| character.is_ascii_hexdigit() || character == ' ')
+        {
             return None;
         }
 
@@ -101,6 +105,8 @@ impl SafetyGuard {
 
     /// Classify AT commands
     fn classify_at_command(cmd: &str) -> RiskLevel {
+        // The adapter ignores spaces: "AT MA" and "ATMA" are the same command.
+        let cmd: String = cmd.chars().filter(|c| !c.is_whitespace()).collect();
         let blocked = ["ATMA", "ATBD", "ATBI", "ATPP", "ATWS"];
         let caution = ["ATZ", "ATD", "ATRV"];
 
@@ -176,6 +182,13 @@ impl SafetyGuard {
         if command.chars().any(|character| character.is_control()) {
             return Err("Control characters are not allowed".to_string());
         }
+        // Also rejects "+1", which the number parser would accept.
+        if let Some(character) = command
+            .chars()
+            .find(|character| !character.is_ascii_hexdigit() && *character != ' ')
+        {
+            return Err(format!("Invalid hex character: {character:?}"));
+        }
 
         let trimmed = command.trim();
         if trimmed.is_empty() {
@@ -220,6 +233,22 @@ impl SafetyGuard {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spaced_or_malformed_commands_cannot_pass_the_block_list() {
+        for command in [
+            "AT MA", "at  ma", "A T M A", "+1 00", "é2 01", "2é", "0é00", "€",
+        ] {
+            assert_eq!(
+                SafetyGuard::check_command(command),
+                RiskLevel::Blocked,
+                "{command}"
+            );
+        }
+        for command in ["+1", "+1 00", "é2 01", "0é", "€€"] {
+            assert!(SafetyGuard::validate_hex(command).is_err(), "{command}");
+        }
+    }
 
     #[test]
     fn test_blocked_services_always_blocked() {
