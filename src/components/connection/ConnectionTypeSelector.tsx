@@ -19,12 +19,13 @@ export default function ConnectionTypeSelector({
   return (
     <div className="flex gap-2">
       <button
+        aria-pressed={connectionType === "usb"}
         onClick={() => onTypeChange("usb")}
         disabled={isConnected}
         className={cn(
-          "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-all border",
+          "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors border",
           connectionType === "usb"
-            ? "bg-obd-accent text-white border-obd-accent"
+            ? "bg-obd-accent text-obd-bg border-obd-accent"
             : "bg-obd-border/20 text-obd-text-muted border-obd-border/30 hover:bg-obd-border/40",
           isConnected && "opacity-50 cursor-not-allowed"
         )}
@@ -32,12 +33,13 @@ export default function ConnectionTypeSelector({
         {t("connection.usb")}
       </button>
       <button
+        aria-pressed={connectionType === "wifi"}
         onClick={() => onTypeChange("wifi")}
         disabled={isConnected}
         className={cn(
-          "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-all border",
+          "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors border",
           connectionType === "wifi"
-            ? "bg-obd-accent text-white border-obd-accent"
+            ? "bg-obd-accent text-obd-bg border-obd-accent"
             : "bg-obd-border/20 text-obd-text-muted border-obd-border/30 hover:bg-obd-border/40",
           isConnected && "opacity-50 cursor-not-allowed"
         )}
@@ -51,9 +53,9 @@ export default function ConnectionTypeSelector({
             onClick={() => onTypeChange("usb_android")}
             disabled={isConnected}
             className={cn(
-              "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-all border",
+              "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors border",
               connectionType === "usb_android"
-                ? "bg-obd-accent text-white border-obd-accent"
+                ? "bg-obd-accent text-obd-bg border-obd-accent"
                 : "bg-obd-border/20 text-obd-text-muted border-obd-border/30 hover:bg-obd-border/40",
               isConnected && "opacity-50 cursor-not-allowed"
             )}
@@ -65,9 +67,9 @@ export default function ConnectionTypeSelector({
             onClick={() => onTypeChange("ble")}
             disabled={isConnected}
             className={cn(
-              "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-all border",
+              "flex-1 px-3 py-2 rounded-lg text-xs font-medium transition-colors border",
               connectionType === "ble"
-                ? "bg-obd-accent text-white border-obd-accent"
+                ? "bg-obd-accent text-obd-bg border-obd-accent"
                 : "bg-obd-border/20 text-obd-text-muted border-obd-border/30 hover:bg-obd-border/40",
               isConnected && "opacity-50 cursor-not-allowed"
             )}

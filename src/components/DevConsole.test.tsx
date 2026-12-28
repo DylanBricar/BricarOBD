@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { act, render, screen, fireEvent } from "@testing-library/react";
 import DevConsole from "@/components/DevConsole";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn().mockResolvedValue([]),
+  invoke: vi.fn().mockResolvedValue({ nextIndex: 0, entries: [] }),
 }));
 
 describe("DevConsole", () => {
@@ -104,6 +104,20 @@ describe("DevConsole", () => {
 
   it("fetches initial logs on mount", () => {
     render(<DevConsole onClose={mockOnClose} />);
-    expect(invoke).toHaveBeenCalledWith("get_dev_logs");
+    expect(invoke).toHaveBeenCalledWith("get_dev_logs", { sinceIndex: 0 });
+  });
+
+  it("asks for what follows the last page, even after a clear", async () => {
+    vi.useFakeTimers();
+    const entry = { timestamp: "10:00", level: "INFO", source: "ui", message: "same line" };
+    vi.mocked(invoke).mockResolvedValueOnce({ nextIndex: 42, entries: [entry, entry] });
+    render(<DevConsole onClose={mockOnClose} />);
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(screen.getByText("2")).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText("devConsole.clearLogs"));
+    vi.mocked(invoke).mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(500));
+    expect(invoke).toHaveBeenCalledWith("get_dev_logs", { sinceIndex: 42 });
+    vi.useRealTimers();
   });
 });

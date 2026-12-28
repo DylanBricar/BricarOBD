@@ -14,7 +14,7 @@ interface StatusBarProps {
 
 export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps) {
   const { t } = useTranslation();
-  const [version, setVersion] = useState("2.0.0");
+  const [version, setVersion] = useState("");
   const [milStatus, setMilStatus] = useState<{ milOn: boolean; dtcCount: number } | null>(null);
 
   useEffect(() => {
@@ -28,14 +28,18 @@ export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps
       setMilStatus(null);
       return;
     }
+    let cancelled = false;
     const fetchMil = () => {
       invoke<{ milOn: boolean; dtcCount: number }>("get_mil_status")
-        .then(s => setMilStatus(s))
-        .catch(() => {});
+        .then((mil) => { if (!cancelled) setMilStatus(mil); })
+        .catch(() => { if (!cancelled) setMilStatus(null); });
     };
     fetchMil();
     const id = setInterval(fetchMil, 10000);
-    return () => clearInterval(id);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
   }, [status]);
 
   const statusConfig = useMemo(() => ({
@@ -75,7 +79,7 @@ export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps
   const Icon = config.icon;
 
   return (
-    <footer className="h-8 flex items-center px-4 border-t border-obd-border/30 bg-obd-surface/50 backdrop-blur-sm text-xs select-none">
+    <footer className="h-8 flex items-center overflow-hidden whitespace-nowrap px-4 border-t border-obd-border/30 bg-obd-surface/50 backdrop-blur-sm text-xs select-none">
       {/* Connection status */}
       <div className="flex items-center gap-2">
         <div className={config.dotClass} />
@@ -87,8 +91,8 @@ export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps
       {/* Protocol */}
       {vehicle && (
         <>
-          <div className="mx-3 h-3 w-px bg-obd-border/50" />
-          <div className="flex items-center gap-1.5 text-obd-text-muted">
+          <div className="mx-3 hidden h-3 w-px bg-obd-border/50 md:block" />
+          <div className="hidden items-center gap-1.5 text-obd-text-muted md:flex">
             <Icon size={12} />
             <span>{vehicle.protocol}</span>
           </div>
@@ -101,18 +105,18 @@ export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps
           {vehicle.elmVersion && (
             <>
               <div className="mx-3 h-3 w-px bg-obd-border/50" />
-              <span className="text-obd-text-muted">{vehicle.elmVersion}</span>
+              <span className="hidden text-obd-text-muted lg:inline">{vehicle.elmVersion}</span>
             </>
           )}
         </>
       )}
 
       {milStatus?.milOn && (
-        <div role="status" aria-live="assertive" className="contents">
+        <div role="status" aria-live="polite" className="contents">
           <div className="mx-3 h-3 w-px bg-obd-border/50" />
           <div className="flex items-center gap-1.5 text-obd-danger">
             <div className="w-2 h-2 rounded-full bg-obd-danger animate-pulse" />
-            <span className="font-medium">MIL</span>
+            <span className="font-medium">{t("status.mil")}</span>
             {milStatus.dtcCount > 0 && (
               <span className="text-obd-text-muted">({milStatus.dtcCount})</span>
             )}
@@ -125,15 +129,15 @@ export default function StatusBar({ status, vehicle, isPolling }: StatusBarProps
 
       {/* Polling indicator */}
       {isPolling && (
-        <div className="flex items-center gap-1.5 text-xs text-obd-success">
+        <div className="mr-3 hidden lg:flex items-center gap-1.5 text-xs text-obd-success">
           <div className="w-2 h-2 rounded-full bg-obd-success animate-pulse" />
           {t("nav.polling")}
         </div>
       )}
 
       {/* Right side */}
-      <span className="text-obd-text-muted">
-        BricarOBD v{version}
+      <span className="hidden text-obd-text-muted lg:inline">
+        BricarOBD {version && `v${version}`}
       </span>
     </footer>
   );

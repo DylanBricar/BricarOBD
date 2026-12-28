@@ -21,7 +21,7 @@ interface CatalogGateProps {
 }
 
 export default function CatalogGate({ children }: CatalogGateProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [status, setStatus] = useState<CatalogStatus | null>(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
@@ -60,7 +60,7 @@ export default function CatalogGate({ children }: CatalogGateProps) {
     }
   }, []);
 
-  const expectedSize = useMemo(() => formatCatalogSize(status?.expectedBytes ?? 527_691_776), [status?.expectedBytes]);
+  const expectedSize = useMemo(() => formatCatalogSize(status?.expectedBytes ?? 527_691_776, i18n.language), [status?.expectedBytes, i18n.language]);
 
   if (status?.ready) return children;
 
@@ -69,7 +69,7 @@ export default function CatalogGate({ children }: CatalogGateProps) {
     <div className="flex h-screen w-screen items-center justify-center bg-obd-bg p-6 text-obd-text">
       <section className="w-full max-w-xl rounded-2xl border border-obd-border bg-obd-surface p-8 shadow-2xl">
         <div className="mb-6 flex items-center gap-4">
-          <div className="rounded-xl bg-obd-primary/15 p-3 text-obd-primary">
+          <div className="rounded-xl bg-obd-accent/15 p-3 text-obd-accent">
             <Database size={34} aria-hidden="true" />
           </div>
           <div>
@@ -93,7 +93,7 @@ export default function CatalogGate({ children }: CatalogGateProps) {
             </div>
             <div className="h-2 overflow-hidden rounded-full bg-obd-border">
               <div
-                className="h-full rounded-full bg-obd-primary transition-[width] duration-200"
+                className="h-full rounded-full bg-obd-accent transition-[width] duration-200"
                 style={{ width: `${progress}%` }}
               />
             </div>
@@ -113,7 +113,7 @@ export default function CatalogGate({ children }: CatalogGateProps) {
           type="button"
           onClick={() => void download()}
           disabled={downloading || (status === null && !error)}
-          className="flex w-full items-center justify-center gap-2 rounded-lg bg-obd-primary px-5 py-3 font-medium text-white transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          className="flex w-full items-center justify-center gap-2 rounded-lg bg-obd-accent px-5 py-3 font-medium text-obd-bg transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {error ? <RefreshCw size={19} aria-hidden="true" /> : <Download size={19} aria-hidden="true" />}
           {downloading ? t("catalog.downloading") : t(error ? "catalog.retry" : "catalog.download")}

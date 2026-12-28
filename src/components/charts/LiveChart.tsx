@@ -23,6 +23,7 @@ interface LiveChartProps {
   data: number[];
   label: string;
   unit: string;
+  decimals?: number;
   color?: string;
   height?: number;
   className?: string;
@@ -35,6 +36,7 @@ export default function LiveChart({
   data,
   label,
   unit,
+  decimals = 1,
   color = "var(--obd-chart-cyan)",
   height = 120,
   className,
@@ -47,9 +49,9 @@ export default function LiveChart({
   const tooltipFormatter = useCallback(
     (value: number | string | readonly (number | string)[] | undefined) => {
       const numericValue = typeof value === "number" ? value : Number(value ?? 0);
-      return [`${numericValue.toFixed(1)} ${unit}`, label] as [string, string];
+      return [`${numericValue.toFixed(decimals)} ${unit}`, label] as [string, string];
     },
-    [unit, label]
+    [unit, label, decimals]
   );
 
   const chartData = useMemo(
@@ -57,14 +59,14 @@ export default function LiveChart({
     [data]
   );
 
-  const currentValue = data.length > 0 ? data[data.length - 1] : 0;
+  const currentValue = data[data.length - 1];
 
   return (
     <div className={cn("glass-card p-3", className)}>
       <div className="flex items-center justify-between mb-2">
         <span className="text-xs font-medium text-obd-text-secondary">{label}</span>
         <span className="text-xs font-mono text-obd-text">
-          {currentValue.toFixed(1)} <span className="text-obd-text-muted">{unit}</span>
+          {currentValue === undefined ? "—" : currentValue.toFixed(decimals)} <span className="text-obd-text-muted">{unit}</span>
         </span>
       </div>
       <ResponsiveContainer width="100%" height={height}>

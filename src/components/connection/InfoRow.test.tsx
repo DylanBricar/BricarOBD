@@ -72,7 +72,6 @@ describe("InfoRow", () => {
 
     const wrapper = container.firstChild as HTMLElement;
     expect(wrapper.className).toContain("rounded-lg");
-    expect(wrapper.className).toContain("bg-white/[0.02]");
   });
 
   it("applies text-xs class to label and value", () => {

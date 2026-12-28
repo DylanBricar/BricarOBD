@@ -45,13 +45,13 @@ export default function PidSelectorPanel({
         <div className="flex gap-1.5">
           <button
             onClick={handleSelectAll}
-            className="text-[10px] px-2 py-1 rounded bg-obd-accent/10 text-obd-accent hover:bg-obd-accent/20 transition-colors"
+            className="text-xs px-2 py-1 rounded bg-obd-accent/10 text-obd-accent hover:bg-obd-accent/20 transition-colors"
           >
             {t("liveData.selectAll")}
           </button>
           <button
             onClick={handleSelectNone}
-            className="text-[10px] px-2 py-1 rounded bg-obd-border/20 text-obd-text-muted hover:bg-obd-border/40 transition-colors"
+            className="text-xs px-2 py-1 rounded bg-obd-border/20 text-obd-text-muted hover:bg-obd-border/40 transition-colors"
           >
             {t("liveData.selectNone")}
           </button>
@@ -64,11 +64,12 @@ export default function PidSelectorPanel({
             <button
               key={pid.pid}
               onClick={() => handleTogglePid(pid.pid)}
+              aria-pressed={isChecked}
               className={cn(
-                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium transition-all border",
+                "flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium transition-colors border",
                 isChecked
                   ? "bg-obd-accent/15 text-obd-accent border-obd-accent/30"
-                  : "bg-obd-border/10 text-obd-text-muted border-obd-border/20 opacity-50 hover:opacity-80"
+                  : "bg-obd-border/10 text-obd-text-muted border-obd-border/20"
               )}
             >
               <div className={cn(

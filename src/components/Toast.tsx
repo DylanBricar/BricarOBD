@@ -12,12 +12,12 @@ export function Toast({ message, type, onDismiss }: ToastProps) {
   const { t } = useTranslation();
 
   return (
-    <div className={cn(
-      "fixed bottom-4 right-4 max-w-md px-4 py-3 rounded-lg shadow-lg flex items-start gap-3 animate-slide-in z-50",
-      type === "success" ? "bg-obd-success/90 text-white" : "bg-obd-danger/90 text-white"
+    <div role={type === "error" ? "alert" : "status"} className={cn(
+      "fixed bottom-10 right-4 left-4 sm:left-auto max-w-md px-4 py-3 rounded-lg shadow-lg flex items-start gap-3 animate-slide-in z-50",
+      type === "success" ? "bg-emerald-700 text-white" : "bg-red-700 text-white"
     )}>
-      <p className="text-xs flex-1 leading-relaxed break-all">{message}</p>
-      <button onClick={onDismiss} className="flex-shrink-0 hover:opacity-70" aria-label={t("common.close")}>
+      <p className="text-xs flex-1 leading-relaxed break-words">{message}</p>
+      <button onClick={onDismiss} className="-my-1.5 -mr-2 flex-shrink-0 p-2 hover:opacity-70" aria-label={t("common.close")}>
         <X size={14} />
       </button>
     </div>

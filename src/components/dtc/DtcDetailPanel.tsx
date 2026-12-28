@@ -1,12 +1,12 @@
 import { AlertTriangle, Wrench, ExternalLink, Video } from "lucide-react";
 import type { DtcCode, DtcHistoryEntry } from "@/stores/vehicle";
 import { cn } from "@/lib/utils";
+import type { SearchPlatform } from "@/lib/webSearch";
 
 interface DtcDetailPanelProps {
   selectedData: DtcCode | DtcHistoryEntry | null;
   t: (key: string) => string;
-  onOpenExternal: (url: string) => void;
-  onBuildSearchQuery: (code: string, platform: "google" | "youtube") => string;
+  onSearch: (code: string, platform: SearchPlatform) => void;
 }
 
 const statusBadge = {
@@ -18,8 +18,7 @@ const statusBadge = {
 export default function DtcDetailPanel({
   selectedData,
   t,
-  onOpenExternal,
-  onBuildSearchQuery,
+  onSearch,
 }: DtcDetailPanelProps) {
   if (!selectedData) return null;
 
@@ -33,8 +32,8 @@ export default function DtcDetailPanel({
         {selectedData.difficulty && (
           <span className={`ml-2 px-2 py-0.5 rounded-full text-xs font-medium ${
             selectedData.difficulty === 1 ? "bg-obd-success/20 text-obd-success" :
-            selectedData.difficulty === 2 ? "bg-yellow-500/20 text-yellow-400" :
-            selectedData.difficulty === 3 ? "bg-orange-500/20 text-orange-400" :
+            selectedData.difficulty === 2 ? "bg-obd-warning/20 text-obd-warning" :
+            selectedData.difficulty === 3 ? "bg-obd-warning/20 text-obd-warning" :
             "bg-obd-danger/20 text-obd-danger"
           }`}>
             {t(`dtc.difficulty${selectedData.difficulty}`)}
@@ -43,14 +42,14 @@ export default function DtcDetailPanel({
       </div>
 
       <div className="space-y-1">
-        <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">
+        <h4 className="text-xs font-semibold text-obd-text-secondary">
           {t("dtc.description")}
         </h4>
         <p className="text-sm text-obd-text leading-relaxed">{selectedData.description}</p>
       </div>
 
       <div className="space-y-1">
-        <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">
+        <h4 className="text-xs font-semibold text-obd-text-secondary">
           {t("dtc.source")}
         </h4>
         <p className="text-sm text-obd-text">{selectedData.source}</p>
@@ -92,7 +91,7 @@ export default function DtcDetailPanel({
 
       {selectedData.repairTips && (
         <div className="space-y-1">
-          <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider flex items-center gap-1.5">
+          <h4 className="text-xs font-semibold text-obd-text-secondary flex items-center gap-1.5">
             <Wrench size={12} />
             {t("dtc.repairTips")}
           </h4>
@@ -105,7 +104,7 @@ export default function DtcDetailPanel({
       )}
 
       <button
-        onClick={() => onOpenExternal(onBuildSearchQuery(selectedData.code, "google"))}
+        onClick={() => onSearch(selectedData.code, "google")}
         className="btn-accent w-full flex items-center justify-center gap-1.5 text-xs"
       >
         <ExternalLink size={14} />
@@ -113,8 +112,8 @@ export default function DtcDetailPanel({
       </button>
 
       <button
-        onClick={() => onOpenExternal(onBuildSearchQuery(selectedData.code, "youtube"))}
-        className="w-full px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 bg-red-600/20 text-red-400 border border-red-500/30 hover:bg-red-600/30 hover:border-red-500/50 active:scale-[0.98] flex items-center justify-center gap-1.5 text-xs"
+        onClick={() => onSearch(selectedData.code, "youtube")}
+        className="w-full px-4 py-2 rounded-lg font-medium text-sm transition-colors bg-obd-danger/15 text-obd-danger border border-obd-danger/30 hover:bg-obd-danger/25 flex items-center justify-center gap-1.5 text-xs"
       >
         <Video size={14} />
         {t("dtc.youtubeSearch")}

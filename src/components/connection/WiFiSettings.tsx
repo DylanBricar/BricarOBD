@@ -17,8 +17,8 @@ const isValidIpAddress = (ip: string): boolean => {
 };
 
 const isValidPort = (port: string): boolean => {
-  const portNum = parseInt(port);
-  return !isNaN(portNum) && portNum >= 1 && portNum <= 65535;
+  const portNum = /^\d+$/.test(port) ? Number(port) : 0;
+  return portNum >= 1 && portNum <= 65535;
 };
 
 interface WiFiSettingsProps {
@@ -112,19 +112,16 @@ export default function WiFiSettings({ isConnected, status, onConnectWifi, showT
       {/* WiFi Adapters List */}
       {wifiAdapters.length > 0 && (
         <div className="space-y-1.5">
-          <label className="text-xs text-obd-text-muted">{t("connection.wifiAdapters")}</label>
+          <p className="text-xs text-obd-text-muted">{t("connection.wifiAdapters")}</p>
           <div className="space-y-1">
             {wifiAdapters.map((adapter) => (
-              <div
-                key={adapter.name}
-                role="button"
-                tabIndex={0}
+              <button
+                key={`${adapter.host}:${adapter.port}`}
                 onClick={() => { setWifiHost(adapter.host); setWifiPort(String(adapter.port)); }}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setWifiHost(adapter.host); setWifiPort(String(adapter.port)); } }}
-                className="px-3 py-2 rounded-lg bg-white/[0.02] text-xs text-obd-text border border-obd-border/30 cursor-pointer hover:bg-white/[0.05] transition-colors"
+                className="block w-full text-left px-3 py-2 rounded-lg bg-obd-text/[0.04] text-xs text-obd-text border border-obd-border/30 cursor-pointer hover:bg-obd-text/[0.04] transition-colors"
               >
                 {adapter.name} ({adapter.host}:{adapter.port})
-              </div>
+              </button>
             ))}
           </div>
         </div>

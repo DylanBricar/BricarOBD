@@ -12,6 +12,13 @@ interface LogEntry {
   message: string;
 }
 
+interface LogPage {
+  nextIndex: number;
+  entries: LogEntry[];
+}
+
+const MAX_LOGS = 5000;
+
 const levelColors: Record<string, string> = {
   TX: "dark:text-cyan-400 text-cyan-700", RX: "dark:text-green-400 text-green-700", INFO: "dark:text-blue-400 text-blue-700",
   WARN: "dark:text-amber-400 text-amber-700", ERROR: "dark:text-red-400 text-red-700", DEBUG: "dark:text-gray-500 text-gray-700",
@@ -31,37 +38,29 @@ export default function DevConsole({ isStandalone = false, onClose }: { isStanda
   const [autoScroll, setAutoScroll] = useState(true);
   const parentRef = useRef<HTMLDivElement>(null);
   const pausedRef = useRef(false);
-  const indexRef = useRef(0);
+  const nextIndexRef = useRef(0);
   const wasPausedBeforeHideRef = useRef(false);
 
   pausedRef.current = paused;
 
   // Backend polling — pauses on page visibility hidden
   useEffect(() => {
-    // Load initial logs
-    invoke<LogEntry[]>("get_dev_logs").then(all => {
-      indexRef.current = all.length;
-      setLogs(all.slice(-5000));
-    }).catch(() => {});
-
+    let inProgress = false;
     const poll = async () => {
-      if (pausedRef.current) return;
+      if (pausedRef.current || inProgress) return;
+      inProgress = true;
       try {
-        const newLogs = await invoke<LogEntry[]>("get_dev_logs", { sinceIndex: indexRef.current });
-        if (newLogs.length > 0) {
-          indexRef.current += newLogs.length;
-          setLogs(prev => {
-            const lastEntries = prev.slice(-20);
-            const filtered = newLogs.filter(nl =>
-              !lastEntries.some(e => e.timestamp === nl.timestamp && e.message === nl.message)
-            );
-            if (filtered.length === 0) return prev;
-            return [...prev, ...filtered].slice(-5000);
-          });
-        }
-      } catch {}
+        const page = await invoke<LogPage>("get_dev_logs", { sinceIndex: nextIndexRef.current });
+        nextIndexRef.current = page.nextIndex;
+        if (page.entries.length > 0) setLogs((prev) => [...prev, ...page.entries].slice(-MAX_LOGS));
+      } catch (e) {
+        console.error("Dev logs:", e);
+      } finally {
+        inProgress = false;
+      }
     };
 
+    void poll();
     const interval = setInterval(poll, 500);
 
     // Page Visibility API — pause polling when hidden, resume when visible
@@ -116,8 +115,7 @@ export default function DevConsole({ isStandalone = false, onClose }: { isStanda
 
   const handleClear = async () => {
     setLogs([]);
-    indexRef.current = 0;
-    try { await invoke("clear_dev_logs"); } catch {}
+    await invoke("clear_dev_logs").catch((e) => console.error("Dev logs:", e));
   };
 
   const height = isStandalone ? "h-screen" : "h-[300px]";
@@ -138,18 +136,18 @@ export default function DevConsole({ isStandalone = false, onClose }: { isStanda
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
             placeholder={t("devConsole.filter")}
-            className="h-6 px-2 rounded text-[10px] font-mono bg-obd-bg border border-obd-border text-obd-text placeholder-obd-text-muted focus:border-obd-accent focus:outline-none w-36"
+            className="h-6 px-2 rounded text-[10px] font-mono bg-obd-bg border border-obd-border text-obd-text placeholder-obd-text-muted w-36"
           />
           <button onClick={() => setPaused(!paused)}
             className={cn("h-6 px-2 rounded text-[10px] font-mono flex items-center gap-1",
-              paused ? "bg-obd-accent text-white" : "bg-obd-border text-obd-text-muted hover:bg-obd-border/80"
+              paused ? "bg-obd-accent text-obd-bg" : "bg-obd-border text-obd-text-muted hover:bg-obd-border/80"
             )}
             aria-label={paused ? t("devConsole.resume") : t("devConsole.pause")}>
             {paused ? <Play size={10} /> : <Pause size={10} />}
           </button>
           <button onClick={() => setAutoScroll(!autoScroll)}
             className={cn("h-6 px-2 rounded text-[10px] font-mono flex items-center gap-1",
-              autoScroll ? "bg-obd-success text-white" : "bg-obd-border text-obd-text-muted"
+              autoScroll ? "bg-obd-success text-obd-bg" : "bg-obd-border text-obd-text-muted"
             )}
             aria-label={t("devConsole.autoScroll")}>
             <ChevronDown size={10} />
@@ -157,10 +155,10 @@ export default function DevConsole({ isStandalone = false, onClose }: { isStanda
           <button onClick={() => invoke("open_log_folder").catch(() => {})} className="h-6 px-2 rounded text-[10px] font-mono bg-obd-border text-obd-text-muted hover:bg-obd-border/80 flex items-center gap-1" aria-label={t("devConsole.openFolder")}>
             <FolderOpen size={10} />
           </button>
-          <button onClick={handleCopy} className="h-6 px-2 rounded text-[10px] font-mono bg-obd-success text-white hover:opacity-80 flex items-center gap-1" aria-label={t("devConsole.copyLogs")}>
+          <button onClick={handleCopy} className="h-6 px-2 rounded text-[10px] font-mono bg-obd-success text-obd-bg hover:opacity-80 flex items-center gap-1" aria-label={t("devConsole.copyLogs")}>
             <Copy size={10} />
           </button>
-          <button onClick={handleClear} className="h-6 px-2 rounded text-[10px] font-mono bg-obd-danger text-white hover:opacity-80 flex items-center gap-1" aria-label={t("devConsole.clearLogs")}>
+          <button onClick={handleClear} className="h-6 px-2 rounded text-[10px] font-mono bg-obd-danger text-obd-bg hover:opacity-80 flex items-center gap-1" aria-label={t("devConsole.clearLogs")}>
             <Trash2 size={10} />
           </button>
           {!isStandalone && (

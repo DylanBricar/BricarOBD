@@ -3,6 +3,8 @@ import { render, screen } from "@testing-library/react";
 import StatusBar from "./StatusBar";
 import type { VehicleInfo } from "@/stores/connection";
 
+vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("9.8.7") }));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, _opts?: any) => {
@@ -85,7 +87,7 @@ describe("StatusBar", () => {
     expect(screen.getByText("ELM327 v1.5")).toBeInTheDocument();
   });
 
-  it("displays version number", () => {
+  it("displays the version of the installed app", async () => {
     render(
       <StatusBar
         status="connected"
@@ -93,7 +95,7 @@ describe("StatusBar", () => {
       />
     );
 
-    expect(screen.getByText(/BricarOBD v/)).toBeInTheDocument();
+    expect(await screen.findByText("BricarOBD v9.8.7")).toBeInTheDocument();
   });
 
   it("shows polling indicator when isPolling is true", () => {

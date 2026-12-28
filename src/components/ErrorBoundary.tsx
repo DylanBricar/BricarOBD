@@ -42,14 +42,14 @@ export default class ErrorBoundary extends React.Component<Props, State> {
               <p className="text-obd-text/80 mb-6">{message}</p>
               {this.state.error && (
                 <div className="mb-6 p-4 bg-obd-surface/50 rounded border border-obd-danger/30">
-                  <p className="text-xs text-obd-danger/90 font-mono break-words">
+                  <p className="text-xs text-obd-danger font-mono break-words">
                     {this.state.error.message}
                   </p>
                 </div>
               )}
               <button
                 onClick={this.handleReload}
-                className="w-full px-4 py-2 bg-obd-accent hover:bg-obd-accent/90 text-white rounded font-medium transition-colors"
+                className="w-full px-4 py-2 bg-obd-accent hover:bg-obd-accent/90 text-obd-bg rounded font-medium transition-colors"
               >
                 {buttonText}
               </button>

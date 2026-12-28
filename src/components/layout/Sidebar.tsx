@@ -77,6 +77,7 @@ const NavItemButton = memo(function NavItemButton({
       key={item.id}
       onClick={onClick}
       disabled={isDisabled}
+      aria-current={isActive ? "page" : undefined}
       className={cn(
         "relative",
         item.danger
@@ -86,13 +87,13 @@ const NavItemButton = memo(function NavItemButton({
           : isActive
           ? "nav-item-active"
           : "nav-item",
-        isDisabled && "opacity-30 cursor-not-allowed hover:bg-transparent"
+        isDisabled && "opacity-50 cursor-not-allowed hover:bg-transparent"
       )}
     >
       <Icon size={18} strokeWidth={1.8} />
       <span>{t(item.labelKey)}</span>
-      {badge && badge > 0 && (
-        <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
+      {badge !== undefined && badge > 0 && (
+        <span className="ml-auto flex h-5 min-w-5 items-center justify-center rounded-full bg-obd-danger px-1 text-xs font-bold text-obd-bg">
           {badge}
         </span>
       )}
@@ -119,7 +120,7 @@ const NavItemsSection = memo(function NavItemsSection({
 
   return (
     <div>
-      <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-obd-text-muted">
+      <p className="px-3 py-1.5 text-xs font-semibold text-obd-text-muted">
         {t(sectionLabelKey)}
       </p>
       {items.map((item) => {
@@ -161,6 +162,15 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  useEffect(() => {
+    if (!mobileOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileOpen(false);
+    };
+    document.addEventListener("keydown", handleEscape);
+    return () => document.removeEventListener("keydown", handleEscape);
+  }, [mobileOpen]);
+
   const toggleLanguage = () => {
     i18n.changeLanguage(i18n.language?.startsWith("fr") ? "en" : "fr");
   };
@@ -184,10 +194,10 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
     <>
       {/* Logo */}
       <div className="px-2 py-3 border-b border-obd-border/30 flex justify-center">
-        <svg width="160" height="40" viewBox="0 0 160 40" className="text-obd-text">
+        <svg width="160" height="40" viewBox="0 0 160 40" className="text-obd-text" role="img" aria-label="BricarOBD">
           <text x="8" y="28" fontSize="24" fontWeight="bold">
             <tspan fill="currentColor">Bricar</tspan>
-            <tspan fill="#06B6D4">OBD</tspan>
+            <tspan className="fill-obd-accent">OBD</tspan>
           </text>
         </svg>
       </div>
@@ -206,7 +216,7 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
         {showVinWarning && !hasVin && (
           <div className="mx-1 mt-2 flex items-start gap-2 rounded-lg bg-obd-danger/10 border border-obd-danger/30 px-2.5 py-2">
             <Lock className="w-3.5 h-3.5 text-obd-danger mt-0.5 flex-shrink-0" />
-            <p className="text-[10px] text-obd-danger leading-relaxed">{t("nav.tabsLocked")}</p>
+            <p className="text-xs text-obd-danger leading-relaxed">{t("nav.tabsLocked")}</p>
           </div>
         )}
 
@@ -214,10 +224,10 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
           <div className="mx-1 mt-2 flex flex-col gap-1.5 rounded-lg bg-obd-accent/10 border border-obd-accent/30 px-2.5 py-2">
             <div className="flex items-center gap-2">
               <Loader2 className="w-3.5 h-3.5 text-obd-accent flex-shrink-0 animate-spin" />
-              <p className="text-[10px] text-obd-accent leading-relaxed">{t("nav.tabsLockedDiscovery")}</p>
+              <p className="text-xs text-obd-accent leading-relaxed">{t("nav.tabsLockedDiscovery")}</p>
             </div>
             <div className="w-full h-1.5 bg-obd-border/30 rounded-full overflow-hidden">
-              <div className="h-full bg-obd-accent rounded-full transition-all duration-500" style={{ width: `${discoveryProgress}%` }} />
+              <div className="h-full bg-obd-accent rounded-full transition-[width] duration-500" style={{ width: `${discoveryProgress}%` }} />
             </div>
           </div>
         )}
@@ -237,21 +247,24 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
       <div className="px-3 pb-4 space-y-2 border-t border-obd-border/30 pt-3">
         <button
           onClick={onToggleDevConsole}
-          className="nav-item w-full justify-center text-[10px] opacity-60 hover:opacity-100"
+          className="nav-item w-full justify-center text-xs"
         >
           <Terminal size={14} strokeWidth={1.8} />
-          <span className="text-[10px]">{t("nav.devConsole")}</span>
+          <span className="text-xs">{t("nav.devConsole")}</span>
         </button>
         <button
           onClick={cycleTheme}
           className="nav-item w-full justify-center"
           title={t("nav.theme")}
+          aria-label={`${t("nav.theme")} : ${t(`nav.theme.${themeMode}`)}`}
         >
           <ThemeIcon size={16} strokeWidth={1.8} />
           <span className="text-xs">{t(`nav.theme.${themeMode}`)}</span>
         </button>
         <button
           onClick={toggleLanguage}
+          title={t("common.language")}
+          aria-label={`${t("common.language")} : ${i18n.language?.startsWith("fr") ? "Français" : "English"}`}
           className="nav-item w-full justify-center"
         >
           <Globe size={16} strokeWidth={1.8} />
@@ -266,7 +279,7 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
       <>
         <button
           onClick={() => setMobileOpen(!mobileOpen)}
-          className="fixed top-4 left-4 z-40 p-2 rounded-lg bg-obd-border/20 hover:bg-obd-border/40 transition-colors md:hidden"
+          className="fixed top-2 left-3 z-40 p-2.5 rounded-lg border border-obd-border bg-obd-surface hover:bg-obd-border/40 transition-colors md:hidden"
           aria-label={t("nav.toggleMenu")}
           aria-expanded={mobileOpen}
         >
@@ -281,9 +294,9 @@ export default function Sidebar({ activePage, onNavigate, connectionStatus, canN
         )}
 
         <aside className={cn(
-          "glass-sidebar w-[220px] flex flex-col h-full select-none fixed left-0 top-0 z-30 md:static transition-transform duration-300",
-          mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
-        )}>
+          "glass-sidebar w-[220px] flex flex-col h-full select-none fixed left-0 top-0 z-30 pt-12 transition-transform duration-300",
+          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        )} inert={!mobileOpen}>
           {sidebarContent}
         </aside>
       </>

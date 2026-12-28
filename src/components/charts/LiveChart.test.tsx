@@ -67,7 +67,7 @@ describe("LiveChart", () => {
     );
 
     expect(screen.getByText("Empty Chart")).toBeInTheDocument();
-    expect(screen.getByText(/0\.0/)).toBeInTheDocument();
+    expect(screen.getByText(/—/)).toBeInTheDocument();
   });
 
   it("displays glass-card styling", () => {

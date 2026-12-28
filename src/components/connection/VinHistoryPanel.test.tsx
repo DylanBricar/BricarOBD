@@ -44,7 +44,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -58,7 +57,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -72,7 +70,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -87,7 +84,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -104,7 +100,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -122,7 +117,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -132,19 +126,19 @@ describe("VinHistoryPanel", () => {
     expect(mockOnSelectVin).toHaveBeenCalledWith("1HGCM82633A123456");
   });
 
-  it("has group class on entries for hover effects", () => {
-    const { container } = render(
+  it("cannot replace the demo vehicle", async () => {
+    render(
       <VinHistoryPanel
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
+        isDisabled
         t={mockT}
         language="en"
       />
     );
-    const groupElements = container.querySelectorAll(".group");
-    expect(groupElements.length).toBeGreaterThan(0);
+    await userEvent.setup().click(screen.getByText(/Honda Accord/));
+    expect(mockOnSelectVin).not.toHaveBeenCalled();
   });
 
   it("shows delete button with Trash2 icon for each entry", () => {
@@ -153,7 +147,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -169,7 +162,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -186,7 +178,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -202,7 +193,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -217,7 +207,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -232,7 +221,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={[]}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />
@@ -246,7 +234,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="fr"
       />
@@ -258,7 +245,6 @@ describe("VinHistoryPanel", () => {
         vinHistory={vinHistory}
         onSelectVin={mockOnSelectVin}
         onRemoveFromHistory={mockOnRemoveFromHistory}
-        isClearing={false}
         t={mockT}
         language="en"
       />

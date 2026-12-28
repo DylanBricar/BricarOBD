@@ -32,8 +32,16 @@
     --obd-border: 30 41 59;
     --obd-border-light: 51 65 85;
     --obd-text: 241 245 249;
-    --obd-text-secondary: 148 163 184;
-    --obd-text-muted: 100 116 139;
+    --obd-text-secondary: 165 180 200;
+    --obd-text-muted: 131 146 168;
+
+    /* Status colors, each readable as text on every surface of its theme */
+    --obd-accent: 6 182 212;
+    --obd-accent-light: 34 211 238;
+    --obd-success: 16 185 129;
+    --obd-warning: 245 158 11;
+    --obd-danger: 248 113 113;
+    --obd-info: 96 165 250;
 
     /* Glass effects */
     --glass-bg: rgba(17, 24, 39, 0.6);
@@ -67,8 +75,21 @@
     --obd-border: 226 232 240;
     --obd-border-light: 203 213 225;
     --obd-text: 15 23 42;
-    --obd-text-secondary: 71 85 105;
-    --obd-text-muted: 148 163 184;
+    --obd-text-secondary: 51 65 85;
+    --obd-text-muted: 82 96 117;
+
+    --obd-accent: 21 94 117;
+    --obd-accent-light: 14 116 144;
+    --obd-success: 6 95 70;
+    --obd-warning: 146 64 14;
+    --obd-danger: 153 27 27;
+    --obd-info: 30 64 175;
+
+    --obd-chart-cyan: #0E7490;
+    --obd-chart-cyan-light: #0891B2;
+    --obd-chart-amber: #B45309;
+    --obd-chart-green: #047857;
+    --obd-chart-red: #B91C1C;
 
     --glass-bg: rgba(255, 255, 255, 0.7);
     --glass-sidebar-bg: rgba(255, 255, 255, 0.85);
@@ -91,6 +112,11 @@
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--obd-accent));
+    outline-offset: 2px;
   }
 
   /* Custom scrollbar */
@@ -140,7 +166,7 @@
   }
 
   .glass-card-hover {
-    @apply transition-all duration-300 backdrop-blur-md;
+    @apply transition-shadow duration-300 backdrop-blur-md;
   }
 
   .glass-card-hover:hover {
@@ -185,30 +211,27 @@
 
   /* Accent button */
   .btn-accent {
-    @apply px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200
+    @apply px-4 py-2 rounded-lg font-medium text-sm transition-colors duration-200
            bg-obd-accent/20 text-obd-accent border border-obd-accent/30
-           hover:bg-obd-accent/30 hover:border-obd-accent/50
-           active:scale-[0.98];
+           hover:bg-obd-accent/30 hover:border-obd-accent/50;
   }
 
   .btn-accent-solid {
-    @apply px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200
+    @apply px-4 py-2 rounded-lg font-medium text-sm transition-colors duration-200
            bg-obd-accent text-obd-bg
-           hover:bg-obd-accent-light
-           active:scale-[0.98];
+           hover:bg-obd-accent-light;
     box-shadow: 0 0 20px rgba(6, 182, 212, 0.3);
   }
 
   .btn-danger {
-    @apply px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200
+    @apply px-4 py-2 rounded-lg font-medium text-sm transition-colors duration-200
            bg-obd-danger/20 text-obd-danger border border-obd-danger/30
-           hover:bg-obd-danger/30 hover:border-obd-danger/50
-           active:scale-[0.98];
+           hover:bg-obd-danger/30 hover:border-obd-danger/50;
   }
 
   .btn-ghost {
-    @apply px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200
-           text-obd-text-secondary hover:text-obd-text active:scale-[0.98];
+    @apply px-4 py-2 rounded-lg font-medium text-sm transition-colors duration-200
+           text-obd-text-secondary hover:text-obd-text;
   }
 
   .btn-ghost:hover {
@@ -218,7 +241,7 @@
   /* Nav item — all items same width via w-full + border-transparent for consistent sizing */
   .nav-item {
     @apply w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-           transition-all duration-200 cursor-pointer border border-transparent
+           transition-colors duration-200 cursor-pointer border border-transparent
            text-obd-text-secondary hover:text-obd-text;
   }
 
@@ -228,20 +251,20 @@
 
   .nav-item-active {
     @apply w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-           transition-all duration-200 cursor-pointer
+           transition-colors duration-200 cursor-pointer
            text-obd-accent bg-obd-accent/10 border border-obd-accent/20;
     box-shadow: 0 0 20px rgba(6, 182, 212, 0.08);
   }
 
   .nav-item-danger {
     @apply w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-           transition-all duration-200 cursor-pointer border border-transparent
+           transition-colors duration-200 cursor-pointer border border-transparent
            text-obd-danger hover:text-obd-danger hover:bg-obd-danger/10;
   }
 
   .nav-item-danger-active {
     @apply w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium
-           transition-all duration-200 cursor-pointer
+           transition-colors duration-200 cursor-pointer
            text-obd-danger bg-obd-danger/10 border border-obd-danger/20;
     box-shadow: 0 0 20px rgba(239, 68, 68, 0.08);
   }
@@ -261,8 +284,7 @@
     @apply w-full px-3 py-2 rounded-lg text-sm
            border border-obd-border
            text-obd-text placeholder-obd-text-muted
-           focus:outline-none focus:border-obd-accent/50 focus:ring-1 focus:ring-obd-accent/20
-           transition-all duration-200;
+           focus:border-obd-accent/50 transition-colors duration-200;
     background-color: var(--input-bg);
   }
 

@@ -37,3 +37,6 @@ export const isCommandBlocked = (command: string): boolean => {
   ];
   return !readOnlyServices.includes(serviceId);
 };
+
+/// 11-bit (7E0) or 29-bit (18DA10F1) CAN address, with or without 0x.
+export const isEcuAddress = (address: string): boolean => /^(?:0x)?(?:[0-9A-F]{3}|[0-9A-F]{8})$/i.test(address);

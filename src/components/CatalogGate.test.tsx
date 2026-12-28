@@ -62,6 +62,7 @@ describe("CatalogGate", () => {
   });
 
   it("formats the published catalog size in mebibytes", () => {
-    expect(formatCatalogSize(527_691_776)).toBe("503 Mo");
+    expect(formatCatalogSize(527_691_776, "fr")).toBe("503 Mo");
+    expect(formatCatalogSize(527_691_776, "en")).toBe("503 MB");
   });
 });

@@ -5,17 +5,19 @@ import type { VehicleInfo } from "@/stores/connection";
 interface VehicleInfoCardProps {
   vehicle: VehicleInfo | null;
   status: string;
+  error?: string | null;
   t: (key: string) => string;
 }
 
 export default function VehicleInfoCard({
   vehicle,
   status,
+  error,
   t,
 }: VehicleInfoCardProps) {
   return (
     <div className="glass-card p-5 space-y-4">
-      <h3 className="text-sm font-semibold text-obd-text-secondary uppercase tracking-wider">
+      <h3 className="text-sm font-semibold text-obd-text-secondary">
         {t("connection.vehicle")}
       </h3>
 
@@ -28,7 +30,7 @@ export default function VehicleInfoCard({
                 <p className="font-semibold text-obd-text">
                   {vehicle.make} {vehicle.model}
                 </p>
-                <p className="text-xs text-obd-text-muted">{vehicle.year}</p>
+                {vehicle.year > 0 && <p className="text-xs text-obd-text-muted">{vehicle.year}</p>}
               </div>
             </div>
           </div>
@@ -46,8 +48,9 @@ export default function VehicleInfoCard({
       )}
 
       {status === "error" && (
-        <div className="p-3 rounded-lg bg-obd-danger/10 border border-obd-danger/20">
-          <p className="text-xs text-obd-danger">{t("connection.errorMessage")}</p>
+        <div role="alert" className="space-y-1 rounded-lg border border-obd-danger/20 bg-obd-danger/10 p-3 text-xs text-obd-danger">
+          <p className="font-semibold">{t("connection.errorMessage")}</p>
+          {error && <p className="break-words">{error}</p>}
         </div>
       )}
     </div>

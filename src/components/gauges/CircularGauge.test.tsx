@@ -48,7 +48,7 @@ describe("CircularGauge", () => {
     expect(container.textContent).toContain("51");
   });
 
-  it("clamps value between min and max", () => {
+  it("shows the real value when it is outside the scale", () => {
     const { container: containerOver } = render(
       <CircularGauge
         value={150}
@@ -59,7 +59,7 @@ describe("CircularGauge", () => {
       />
     );
 
-    expect(containerOver.textContent).toContain("100");
+    expect(containerOver.textContent).toContain("150");
 
     const { container: containerUnder } = render(
       <CircularGauge
@@ -71,7 +71,7 @@ describe("CircularGauge", () => {
       />
     );
 
-    expect(containerUnder.textContent).toContain("0");
+    expect(containerUnder.textContent).toContain("-10");
   });
 
   it("accepts custom size prop", () => {

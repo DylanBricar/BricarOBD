@@ -1,4 +1,4 @@
-import { RefreshCw, ChevronDown, Wifi } from "lucide-react";
+import { RefreshCw, ChevronDown, Plug } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ConnectionStatus } from "@/stores/connection";
 
@@ -35,14 +35,15 @@ export default function UsbConfiguration({
     <>
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <label className="text-xs text-obd-text-muted">{t("connection.port")}</label>
-          <button onClick={onScanPorts} className="text-[10px] px-2 py-1 rounded bg-obd-border/20 text-obd-text-muted hover:bg-obd-border/40 flex items-center gap-1">
+          <label htmlFor="usb-port" className="text-xs text-obd-text-muted">{t("connection.port")}</label>
+          <button onClick={onScanPorts} className="text-xs px-2 py-1 rounded bg-obd-border/20 text-obd-text-muted hover:bg-obd-border/40 flex items-center gap-1">
             <RefreshCw size={12} />
             {t("connection.refreshPorts")}
           </button>
         </div>
         <div className="relative">
           <select
+            id="usb-port"
             value={port}
             onChange={(e) => onPortChange(e.target.value)}
             disabled={isConnected}
@@ -64,16 +65,17 @@ export default function UsbConfiguration({
       </div>
 
       <div className="space-y-1.5">
-        <label className="text-xs text-obd-text-muted">{t("connection.baudRate")}</label>
+        <label htmlFor="usb-baud" className="text-xs text-obd-text-muted">{t("connection.baudRate")}</label>
         <div className="relative">
           <select
+            id="usb-baud"
             value={baudRate}
             onChange={(e) => onBaudRateChange(Number(e.target.value))}
             disabled={isConnected}
             className="input-field appearance-none pr-8"
           >
             {baudRates.map((br) => (
-              <option key={br} value={br}>{br.toLocaleString()}</option>
+              <option key={br} value={br}>{br}</option>
             ))}
           </select>
           <ChevronDown
@@ -96,7 +98,7 @@ export default function UsbConfiguration({
             {status === "connecting" ? (
               <RefreshCw size={16} className="animate-spin" />
             ) : (
-              <Wifi size={16} />
+              <Plug size={16} />
             )}
             {status === "connecting"
               ? t("connection.connecting")
@@ -107,7 +109,7 @@ export default function UsbConfiguration({
             onClick={onDisconnect}
             className="btn-danger flex-1 flex items-center justify-center gap-2"
           >
-            <Wifi size={16} />
+            <Plug size={16} />
             {t("connection.disconnect")}
           </button>
         )}

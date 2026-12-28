@@ -12,7 +12,8 @@ export default function Troubleshooting({ onClose }: TroubleshootingProps) {
     <div className="glass-card p-4 border-obd-warning/30">
       <button
         onClick={onClose}
-        className="flex items-center gap-2 w-full text-left"
+        aria-expanded="true"
+        className="flex w-full items-center gap-2 py-1 text-left"
       >
         <AlertCircle size={16} className="text-obd-warning" />
         <span className="text-sm font-semibold text-obd-warning flex-1">

@@ -16,15 +16,11 @@ interface DtcCode {
 }
 
 describe("DtcDetailPanel", () => {
-  const mockOnOpenExternal = vi.fn();
-  const mockOnBuildSearchQuery = vi.fn((code: string, platform: "google" | "youtube") =>
-    `https://search.example.com?q=${code}&platform=${platform}`
-  );
+  const mockOnSearch = vi.fn();
   const mockT = (key: string) => key;
 
   beforeEach(() => {
-    mockOnOpenExternal.mockClear();
-    mockOnBuildSearchQuery.mockClear();
+    mockOnSearch.mockClear();
   });
 
   it("returns null when selectedData is null", () => {
@@ -32,8 +28,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={null}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(container.firstChild).toBeNull();
@@ -50,8 +45,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     const monoCode = container.querySelector(".font-mono");
@@ -69,8 +63,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("dtc.active")).toBeInTheDocument();
@@ -87,8 +80,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("Mass Airflow Sensor Range/Performance")).toBeInTheDocument();
@@ -105,8 +97,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("Engine Control Module")).toBeInTheDocument();
@@ -124,8 +115,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("Dirty MAF sensor")).toBeInTheDocument();
@@ -145,8 +135,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("Clean the MAF sensor with appropriate cleaner")).toBeInTheDocument();
@@ -163,14 +152,13 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("dtc.noTips")).toBeInTheDocument();
   });
 
-  it("calls onOpenExternal with Google search URL when web search button clicked", async () => {
+  it("searches on Google when web search button clicked", async () => {
     const user = userEvent.setup();
     const dtc: DtcCode = {
       code: "P0101",
@@ -178,22 +166,19 @@ describe("DtcDetailPanel", () => {
       description: "Test Description",
       source: "Test Source",
     };
-    mockOnBuildSearchQuery.mockReturnValue("https://google.com/search?q=P0101");
     render(
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     const webSearchButton = screen.getByText("dtc.webSearch");
     await user.click(webSearchButton);
-    expect(mockOnBuildSearchQuery).toHaveBeenCalledWith("P0101", "google");
-    expect(mockOnOpenExternal).toHaveBeenCalledWith("https://google.com/search?q=P0101");
+    expect(mockOnSearch).toHaveBeenCalledWith("P0101", "google");
   });
 
-  it("calls onOpenExternal with YouTube search URL when YouTube button clicked", async () => {
+  it("searches on YouTube when YouTube button clicked", async () => {
     const user = userEvent.setup();
     const dtc: DtcCode = {
       code: "P0101",
@@ -201,19 +186,16 @@ describe("DtcDetailPanel", () => {
       description: "Test Description",
       source: "Test Source",
     };
-    mockOnBuildSearchQuery.mockReturnValue("https://youtube.com/results?search_query=P0101");
     render(
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     const youtubeButton = screen.getByText("dtc.youtubeSearch");
     await user.click(youtubeButton);
-    expect(mockOnBuildSearchQuery).toHaveBeenCalledWith("P0101", "youtube");
-    expect(mockOnOpenExternal).toHaveBeenCalledWith("https://youtube.com/results?search_query=P0101");
+    expect(mockOnSearch).toHaveBeenCalledWith("P0101", "youtube");
   });
 
   it("renders difficulty badge when difficulty is present", () => {
@@ -228,8 +210,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("dtc.difficulty3")).toBeInTheDocument();
@@ -247,8 +228,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("ECM / PCM")).toBeInTheDocument();
@@ -266,8 +246,7 @@ describe("DtcDetailPanel", () => {
       <DtcDetailPanel
         selectedData={dtc}
         t={mockT}
-        onOpenExternal={mockOnOpenExternal}
-        onBuildSearchQuery={mockOnBuildSearchQuery}
+        onSearch={mockOnSearch}
       />
     );
     expect(screen.getByText("Check for air intake leaks")).toBeInTheDocument();

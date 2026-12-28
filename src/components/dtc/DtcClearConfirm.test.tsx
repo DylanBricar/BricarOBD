@@ -38,7 +38,7 @@ describe("DtcClearConfirm", () => {
     render(
       <DtcClearConfirm t={mockT} onConfirm={mockOnConfirm} onCancel={mockOnCancel} />
     );
-    const confirmButton = screen.getByText("common.confirm");
+    const confirmButton = screen.getByText("dtc.clearAll");
     fireEvent.click(confirmButton);
     expect(mockOnConfirm).toHaveBeenCalledTimes(1);
   });
@@ -62,11 +62,10 @@ describe("DtcClearConfirm", () => {
   });
 
   it("does not call onCancel when card content clicked", () => {
-    const { container } = render(
+    render(
       <DtcClearConfirm t={mockT} onConfirm={mockOnConfirm} onCancel={mockOnCancel} />
     );
-    const card = container.querySelector(".glass-card");
-    fireEvent.click(card!);
+    fireEvent.click(screen.getByText("dtc.confirmClearMsg"));
     expect(mockOnCancel).not.toHaveBeenCalled();
   });
 

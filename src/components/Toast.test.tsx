@@ -54,29 +54,10 @@ describe("Toast", () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
-  it("applies correct styling for success type", () => {
-    const { container } = render(
-      <Toast
-        message="Success"
-        type="success"
-        onDismiss={vi.fn()}
-      />
-    );
-
-    const toastDiv = container.firstChild as HTMLElement;
-    expect(toastDiv.className).toContain("bg-obd-success");
-  });
-
-  it("applies correct styling for error type", () => {
-    const { container } = render(
-      <Toast
-        message="Error"
-        type="error"
-        onDismiss={vi.fn()}
-      />
-    );
-
-    const toastDiv = container.firstChild as HTMLElement;
-    expect(toastDiv.className).toContain("bg-obd-danger");
+  it("announces errors at once and successes politely", () => {
+    const { rerender } = render(<Toast message="Saved" type="success" onDismiss={vi.fn()} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+    rerender(<Toast message="Refused" type="error" onDismiss={vi.fn()} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Refused");
   });
 });

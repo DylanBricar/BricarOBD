@@ -30,7 +30,7 @@ export default function DiscoveryStatus({
           <div className="flex-1">
             <p className="text-xs text-obd-accent font-medium">{t("connection.analyzing")}</p>
             <div className="mt-2 w-full h-1.5 bg-obd-border/30 rounded-full overflow-hidden">
-              <div className="h-full bg-obd-accent transition-all" style={{ width: `${discoveryProgress}%` }} />
+              <div className="h-full bg-obd-accent transition-[width]" style={{ width: `${discoveryProgress}%` }} />
             </div>
           </div>
         </div>

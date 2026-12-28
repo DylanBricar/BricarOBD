@@ -13,10 +13,11 @@ interface ManualVinInputProps {
   value: string;
   onChange: (vin: string) => void;
   onVehicleUpdate?: (vehicle: VehicleInfo) => void;
+  disabled?: boolean;
   showToast: (message: string, type?: "success" | "error") => void;
 }
 
-export default function ManualVinInput({ value: manualVin, onChange: setManualVin, onVehicleUpdate, showToast }: ManualVinInputProps) {
+export default function ManualVinInput({ value: manualVin, onChange: setManualVin, onVehicleUpdate, disabled = false, showToast }: ManualVinInputProps) {
   const { t } = useTranslation();
 
   const handleSubmit = async () => {
@@ -35,11 +36,14 @@ export default function ManualVinInput({ value: manualVin, onChange: setManualVi
 
   return (
     <div className="space-y-1.5 pt-2 border-t border-obd-border/30">
-      <label className="text-xs text-obd-text-muted">{t("connection.manualVin")}</label>
+      <label htmlFor="manual-vin" className="text-xs text-obd-text-muted">{t("connection.manualVin")}</label>
       <div className="flex gap-2">
         <div className="flex-1">
           <input
+            id="manual-vin"
             type="text"
+            autoComplete="off"
+            disabled={disabled}
             value={manualVin}
             onChange={(e) => setManualVin(e.target.value.toUpperCase())}
             placeholder="VF3LCBHZ6JS123456"
@@ -55,7 +59,7 @@ export default function ManualVinInput({ value: manualVin, onChange: setManualVi
         </div>
         <button
           onClick={handleSubmit}
-          disabled={!isValidVin(manualVin)}
+          disabled={disabled || !isValidVin(manualVin)}
           className={cn("btn-ghost text-xs px-3 h-[34px] self-start", manualVin && !isValidVin(manualVin) && "opacity-50")}
         >{t("common.ok")}</button>
       </div>

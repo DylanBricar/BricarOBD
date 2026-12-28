@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useId, useMemo } from "react";
 import { cn, clamp } from "@/lib/utils";
 
 interface CircularGaugeProps {
@@ -35,28 +35,28 @@ export default function CircularGauge({
     const off = circ - (circ * percentage) / 100;
 
     let col = "var(--obd-chart-cyan)"; // cyan
-    if (dangerThreshold && normalizedValue >= dangerThreshold) {
+    if (dangerThreshold !== undefined && normalizedValue >= dangerThreshold) {
       col = "var(--obd-chart-red)";
-    } else if (warningThreshold && normalizedValue >= warningThreshold) {
+    } else if (warningThreshold !== undefined && normalizedValue >= warningThreshold) {
       col = "var(--obd-chart-amber)";
     }
 
     return { radius: r, circumference: circ, offset: off, color: col };
   }, [size, percentage, normalizedValue, warningThreshold, dangerThreshold]);
 
-  const displayValue = decimals > 0 ? normalizedValue.toFixed(decimals) : Math.round(normalizedValue);
-  const sanitizedLabel = label.replace(/\s+|[^a-z0-9-]/gi, "-").toLowerCase();
+  const displayValue = value.toFixed(decimals);
+  const gaugeId = useId();
 
   return (
     <div className={cn("flex flex-col items-center", className)}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="drop-shadow-lg" role="img" aria-label={`${label}: ${displayValue} ${unit}`}>
         {/* Background gradient */}
         <defs>
-          <linearGradient id={`gauge-bg-${sanitizedLabel}`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id={`gauge-bg-${gaugeId}`} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="var(--obd-gauge-grad-start)" stopOpacity="0.3" />
             <stop offset="100%" stopColor="var(--obd-gauge-grad-end)" stopOpacity="0.5" />
           </linearGradient>
-          <filter id={`glow-${sanitizedLabel}`}>
+          <filter id={`glow-${gaugeId}`}>
             <feGaussianBlur stdDeviation="3" result="coloredBlur" />
             <feMerge>
               <feMergeNode in="coloredBlur" />
@@ -99,7 +99,7 @@ export default function CircularGauge({
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           transform={`rotate(-90 ${size / 2} ${size / 2})`}
-          filter={`url(#glow-${sanitizedLabel})`}
+          filter={`url(#glow-${gaugeId})`}
           style={{ transition: "stroke-dashoffset 0.3s ease, stroke 0.3s ease" }}
         />
 
