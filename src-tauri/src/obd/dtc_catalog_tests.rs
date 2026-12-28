@@ -67,16 +67,140 @@ fn an_unknown_code_says_so_instead_of_showing_extraction_debris() {
     assert!(text("C0042", "fr").contains("non disponible"));
 }
 
+fn quick_checks(tips: &RepairTips) -> Vec<String> {
+    tips.quick_check
+        .iter()
+        .flat_map(HashMap::values)
+        .map(|text| text.to_lowercase())
+        .collect()
+}
+
+fn contains_any(text: &str, words: &[&str]) -> bool {
+    words.iter().any(|word| text.contains(word))
+}
+
+/// The description decides: a tip can be wrong about the part it talks about.
+fn is_restraint(code: &str) -> bool {
+    let description = text(code, "en").to_lowercase();
+    code.starts_with("B00")
+        || (!code.starts_with('P')
+            && !description.contains("motor stalled")
+            && contains_any(
+                &description,
+                &[
+                    "air bag",
+                    "airbag",
+                    "seat belt",
+                    "seatbelt",
+                    "buckle",
+                    "pretens",
+                    "pre-ten",
+                    "restraint",
+                    "crash",
+                    "collision",
+                    "occupant",
+                    "squib",
+                    "inflator",
+                    "child seat",
+                    "satellite",
+                    "rollover",
+                    "roll over",
+                ],
+            ))
+}
+
+fn is_high_voltage(code: &str) -> bool {
+    let description = text(code, "en").to_lowercase();
+    ["P0A", "P0B", "P0C", "P0D"]
+        .iter()
+        .any(|range| code.starts_with(range))
+        || contains_any(
+            &description,
+            &[
+                "hybrid",
+                "traction bat",
+                "inverter",
+                "igbt",
+                "cell voltage",
+                "hv/ev",
+                "hv battery",
+                "electric vehicle",
+                "dc-dc",
+                "dc/dc",
+                "insulation",
+            ],
+        )
+}
+
+fn assert_only_professionals(class: fn(&str) -> bool, warnings: &[&str], minimum: usize) {
+    let mut count = 0;
+    for (code, tips) in DTC_REPAIR_TIPS.iter().filter(|(code, _)| class(code)) {
+        count += 1;
+        for check in quick_checks(tips) {
+            assert!(contains_any(&check, warnings), "{code}: {check}");
+            let hands_on = [
+                "multim",
+                "disconnect ",
+                "débrancher ",
+                "test the ",
+                "tester ",
+            ];
+            assert!(!contains_any(&check, &hands_on), "{code}: {check}");
+        }
+    }
+    assert!(count >= minimum, "only {count} codes in this class");
+}
+
 #[test]
-fn nobody_is_told_to_measure_an_airbag() {
+fn restraint_codes_only_send_to_a_professional() {
+    for code in [
+        "B0050", "B0090", "B1030", "B2225", "B2432", "B2439", "B2582",
+    ] {
+        assert!(is_restraint(code), "{code}");
+    }
+    assert_only_professionals(is_restraint, &["it can deploy", "peut se déclencher"], 150);
+}
+
+#[test]
+fn high_voltage_codes_warn_before_anything_else() {
+    for code in ["P0A0A", "P0AA6", "P0A80"] {
+        assert!(is_high_voltage(code), "{code}");
+    }
+    assert_only_professionals(is_high_voltage, &["risk of death", "danger de mort"], 400);
+}
+
+#[test]
+fn no_tip_suggests_a_dangerous_procedure() {
+    const FORBIDDEN: &[&str] = &[
+        "spray",
+        "carb cleaner",
+        "aérosol",
+        "pulvéris",
+        "start fluid",
+        "under the car",
+        "under the vehicle",
+        "sous la voiture",
+        "sous le véhicule",
+        "fuel pressure with",
+        "rail pressure with",
+        "pression carburant",
+        "pression de la rampe avec",
+        "injector returns",
+        "retours injecteurs",
+        "disconnect steering",
+        "débrancher la direction",
+        "disconnect cooling circuit",
+        "débrancher le circuit de refroidissement",
+    ];
     for (code, tips) in DTC_REPAIR_TIPS.iter() {
-        for check in tips.quick_check.iter().flat_map(HashMap::values) {
-            let check = check.to_lowercase();
-            let about_airbag = check.contains("airbag");
-            assert!(
-                !(about_airbag && check.contains("multim")),
-                "{code}: {check}"
-            );
+        for check in quick_checks(tips) {
+            // Reading an electrical sensor does not open the circuit.
+            let check = check.replace("capteur de pression carburant", "");
+            assert!(!contains_any(&check, FORBIDDEN), "{code}: {check}");
+            let has_coolant =
+                contains_any(&check, &["coolant level", "liquide de refroidissement"]);
+            let is_cold = contains_any(&check, &["cold engine", "moteur froid"]);
+            assert!(!has_coolant || is_cold, "{code}: {check}");
         }
     }
 }
