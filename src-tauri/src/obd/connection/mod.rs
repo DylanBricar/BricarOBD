@@ -2,7 +2,7 @@ use crate::models::PortInfo;
 use crate::obd::dev_log;
 use crate::obd::transport::OBDTransport;
 use std::time::Duration;
-use tracing::{error, info};
+use tracing::info;
 
 mod elm_io;
 mod health;
@@ -127,7 +127,7 @@ impl Elm327Connection {
                 filtered_ports
             }
             Err(e) => {
-                error!("Failed to list serial ports: {}", e);
+                tracing::error!("Failed to list serial ports: {}", e);
                 Vec::new()
             }
         }

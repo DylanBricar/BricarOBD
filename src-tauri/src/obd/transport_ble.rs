@@ -269,9 +269,9 @@ impl OBDTransport for BleTransport {
         }
     }
 
+    /// Nothing waits to be written. Never clear the received bytes here: a fast
+    /// adapter may already have answered the command that was just written.
     fn flush(&mut self) -> Result<(), String> {
-        let mut buffer = self.rx_buffer.lock().unwrap_or_else(|e| e.into_inner());
-        buffer.clear();
         Ok(())
     }
 

@@ -6,6 +6,17 @@ use std::time::Duration;
 
 const UNREADABLE: char = '#';
 
+/// Notices after which part of the vehicle's answer is missing.
+const LOST_DATA_NOTICES: [&str; 7] = [
+    "BUFFER FULL",
+    "DATA ERROR",
+    "RX ERROR",
+    "CAN ERROR",
+    "FB ERROR",
+    "BUS ERROR",
+    "STOPPED",
+];
+
 impl Elm327Connection {
     // ==================== SEND / RECEIVE ====================
 
@@ -94,7 +105,7 @@ impl Elm327Connection {
                             let clean = Self::clean_response(&response);
                             dev_log::log_rx(cmd, &clean);
                             self.consecutive_errors = 0;
-                            return Ok(clean);
+                            return Ok(Self::mark_lost_data(&response, clean));
                         }
                         response.push(ch);
                     }
@@ -109,6 +120,7 @@ impl Elm327Connection {
                             ),
                         );
                         self.consecutive_errors += 1;
+                        self.needs_drain = true;
                         return Err(format!(
                             "Response too large (>{}KB)",
                             max_response_size / 1024
@@ -145,6 +157,17 @@ impl Elm327Connection {
             char::from(byte)
         } else {
             UNREADABLE
+        }
+    }
+
+    /// `clean_response` drops the damaged lines: without this mark, what is left
+    /// would pass for the whole answer, for example as a vehicle with fewer codes.
+    fn mark_lost_data(raw: &str, clean: String) -> String {
+        let is_damaged = LOST_DATA_NOTICES.iter().any(|notice| raw.contains(notice));
+        if is_damaged && !clean.is_empty() {
+            format!("{clean}\n{TRUNCATED_MARKER}")
+        } else {
+            clean
         }
     }
 
@@ -224,6 +247,25 @@ mod tests {
     fn received_bytes_always_become_ascii() {
         assert!((0..=u8::MAX).all(|byte| Elm327Connection::received_char(byte).is_ascii()));
         assert_eq!(Elm327Connection::received_char(b'4'), '4');
+    }
+
+    #[test]
+    fn an_answer_with_a_damaged_line_is_marked_incomplete() {
+        for raw in [
+            "7E8 04 43 01 01 23\r7E9 04 43 01 <RX ERROR",
+            "43 01 01 23\rBUFFER FULL",
+            "43 01 01 23\rSTOPPED",
+        ] {
+            let answer =
+                Elm327Connection::mark_lost_data(raw, Elm327Connection::clean_response(raw));
+            assert!(crate::obd::frames::is_truncated(&answer), "{raw}");
+        }
+        let healthy = "SEARCHING...\r43 01 01 23";
+        let clean = Elm327Connection::clean_response(healthy);
+        assert_eq!(
+            Elm327Connection::mark_lost_data(healthy, clean),
+            "43 01 01 23"
+        );
     }
 
     #[test]
