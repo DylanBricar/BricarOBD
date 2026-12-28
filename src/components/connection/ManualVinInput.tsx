@@ -9,6 +9,8 @@ const isValidVin = (vin: string): boolean => {
   return !invalidChars.test(vin) && /^[A-Z0-9]+$/.test(vin);
 };
 
+const VIN_LENGTH = 17;
+
 interface ManualVinInputProps {
   value: string;
   onChange: (vin: string) => void;
@@ -45,9 +47,8 @@ export default function ManualVinInput({ value: manualVin, onChange: setManualVi
             autoComplete="off"
             disabled={disabled}
             value={manualVin}
-            onChange={(e) => setManualVin(e.target.value.toUpperCase())}
+            onChange={(e) => setManualVin(e.target.value.replace(/[\s-]/g, "").toUpperCase().slice(0, VIN_LENGTH))}
             placeholder="VF3LCBHZ6JS123456"
-            maxLength={17}
             className={cn("input-field font-mono text-xs w-full", manualVin && !isValidVin(manualVin) && "border-obd-danger")}
           />
           <p className="text-xs text-obd-text-muted mt-1">

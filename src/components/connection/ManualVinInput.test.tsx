@@ -202,4 +202,12 @@ describe("ManualVinInput", () => {
     const input = screen.getByPlaceholderText("VF3LCBHZ6JS123456") as HTMLInputElement;
     expect(input.maxLength).toBe(17);
   });
+
+  it("accepts a VIN pasted with spaces and dashes", async () => {
+    const onChange = vi.fn();
+    render(<ManualVinInput value="" onChange={onChange} showToast={vi.fn()} />);
+    await userEvent.click(screen.getByRole("textbox"));
+    await userEvent.paste("vf3 lcbhz-6js 123456");
+    expect(onChange).toHaveBeenLastCalledWith("VF3LCBHZ6JS123456");
+  });
 });
