@@ -109,14 +109,7 @@ impl Elm327Connection {
         std::thread::sleep(Duration::from_millis(300));
         if let Ok(response) = self.send_command_timeout("0100", 8000) {
             if self.check_valid_pid_response(&response, "41 00") {
-                let proto = self.send_command("ATDPN").unwrap_or_default();
-                self.protocol_num = proto
-                    .trim()
-                    .chars()
-                    .last()
-                    .map(|c| c.to_string())
-                    .unwrap_or_default();
-                self.protocol = Self::decode_protocol(&proto);
+                self.identify_protocol();
                 self.consecutive_errors = 0;
                 dev_log::log_info("obd", "Recovery via re-detect successful");
                 return Ok(());

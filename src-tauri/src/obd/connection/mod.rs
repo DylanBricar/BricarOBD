@@ -9,6 +9,7 @@ mod health;
 mod init_strategies;
 mod pid_discovery;
 mod protocol;
+mod protocol_identity;
 mod queries;
 
 /// ELM327 connection configuration
@@ -391,9 +392,14 @@ impl Elm327Connection {
         }
     }
 
-    /// Whether the vehicle still answers the request that every vehicle supports
-    pub(crate) fn vehicle_answers(&mut self) -> bool {
-        self.send_command_timeout("0100", 5000)
+    /// Only J1850, ISO 9141 and KWP ECUs may stay silent when they have no code
+    pub(crate) fn may_stay_silent(&self) -> bool {
+        matches!(self.protocol_num.as_str(), "1" | "2" | "3" | "4" | "5")
+    }
+
+    /// Whether the vehicle answers the request that every vehicle supports
+    pub(crate) fn answers_within(&mut self, timeout_ms: u64) -> bool {
+        self.send_command_timeout("0100", timeout_ms)
             .is_ok_and(|response| self.check_valid_pid_response(&response, "41 00"))
     }
 

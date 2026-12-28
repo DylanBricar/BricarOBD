@@ -17,6 +17,11 @@ const NO_DATA: &str = "NO DATA";
 struct Vehicle {
     protocol: char,
     is_ignition_off: bool,
+    /// Clones that do not know these commands answer `?`
+    refused: &'static [&'static str],
+    has_headers: bool,
+    /// Protocol imposed by the interface, `None` while the adapter searches by itself
+    imposed_protocol: Option<char>,
     header: Option<String>,
     mode_03: &'static str,
     /// Answer of the ECU that the interface addresses at 0x75D
@@ -27,10 +32,24 @@ struct Vehicle {
 impl Vehicle {
     fn answer(&mut self, command: &str) -> String {
         self.received.push(command.to_string());
+        if self
+            .refused
+            .iter()
+            .any(|refused| command.starts_with(refused))
+        {
+            return "?".to_string();
+        }
+        if let Some(protocol) = command.strip_prefix("ATSP") {
+            self.imposed_protocol = protocol.chars().next().filter(|digit| *digit != '0');
+        }
         match command {
             "ATZ" | "ATI" => "ELM327 v1.5a".to_string(),
             "ATDPN" => format!("A{}", self.protocol),
             "ATRV" => "12.6V".to_string(),
+            "ATH0" | "ATH1" => {
+                self.has_headers = command == "ATH1";
+                "OK".to_string()
+            }
             _ => match command.strip_prefix("ATSH") {
                 Some(header) => {
                     self.header = Some(header.to_string());
@@ -49,10 +68,18 @@ impl Vehicle {
             Some("DB33F1") => matches!(self.protocol, '7' | '9'),
             Some(_) => false,
         };
-        if self.is_ignition_off {
+        let is_other_protocol = self
+            .imposed_protocol
+            .is_some_and(|protocol| protocol != self.protocol);
+        if self.is_ignition_off || is_other_protocol {
             return NO_DATA;
         }
         match (command, self.header.as_deref()) {
+            ("0100", _) if is_broadcast && self.has_headers => match self.protocol {
+                '6' | '8' => "7E8 06 41 00 BE 1F B8 10",
+                '7' | '9' => "18 DA F1 10 06 41 00 BE 1F B8 10",
+                _ => "48 6B 10 41 00 BE 1F B8 10 4A",
+            },
             ("0100", _) if is_broadcast => "41 00 BE 1F B8 10",
             ("03", _) if is_broadcast => self.mode_03,
             ("1902FF", Some("75D")) => self.uds_at_75d,
@@ -189,4 +216,60 @@ fn a_29_bit_vehicle_gets_its_own_broadcast_header_back() {
         .iter()
         .any(|sent| sent.starts_with("ATSH7"));
     assert!(!has_11_bit_header, "{:?}", vehicle.received);
+}
+
+#[test]
+fn a_clone_that_hides_its_protocol_still_reads_the_other_ecus() {
+    for refused in [
+        &["ATDPN"][..],
+        &["ATDPN", "ATH"][..],
+        &["ATDPN", "ATSP"][..],
+    ] {
+        for protocol in ['6', '8'] {
+            let session = Session::open(Vehicle {
+                protocol,
+                refused,
+                mode_03: "43 00",
+                uds_at_75d: "765 07 59 02 FF 40 35 00 08",
+                ..Vehicle::default()
+            });
+            let expected = Ok(vec!["C0035".to_string()]);
+            assert_eq!(session.read_codes(), expected, "{protocol} {refused:?}");
+        }
+    }
+}
+
+#[test]
+fn silence_is_never_healthy_when_the_protocol_is_can_or_unknown() {
+    for refused in [&["ATDPN"][..], &["ATDPN", "ATH", "ATSP"][..]] {
+        let session = Session::open(Vehicle {
+            protocol: '6',
+            refused,
+            mode_03: NO_DATA,
+            ..Vehicle::default()
+        });
+        assert!(session.read_codes().is_err(), "{refused:?}");
+    }
+}
+
+#[test]
+fn a_hidden_protocol_outside_can_never_gets_a_can_header() {
+    for refused in [&["ATDPN"][..], &["ATDPN", "ATSP"][..]] {
+        let session = Session::open(Vehicle {
+            protocol: '3',
+            refused,
+            mode_03: "43 01 71 03 00 00 00",
+            ..Vehicle::default()
+        });
+        for read in 1..=2 {
+            let expected = vec!["P0171".to_string(), "P0300".to_string()];
+            assert_eq!(
+                session.read_codes(),
+                Ok(expected),
+                "{refused:?}, read {read}"
+            );
+        }
+        let vehicle = session.vehicle.lock().unwrap();
+        assert_eq!(vehicle.header, None, "{refused:?}");
+    }
 }

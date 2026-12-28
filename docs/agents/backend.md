@@ -37,8 +37,10 @@ Applies to `src-tauri/**/*.rs`. Safety rules are in [obd-safety.md](obd-safety.m
   error, not data (`obd/frames.rs`). Reset CAN headers (`ATSH7DF`,
   or `ATSHDB33F1` on 29-bit CAN) after ECU-specific commands. Outside CAN never set a
   header: the adapter builds it, and a CAN address there silences the vehicle.
-- "No code" needs a complete Mode 03 answer. Outside CAN, `NO DATA` counts only when
-  `0100` answers right after. An empty UDS answer from another ECU proves nothing.
+- A clone can refuse `ATDPN`: `protocol_identity.rs` then derives the protocol from the
+  headers, or tries each one. Never guess CAN: an unknown protocol gets no header.
+- "No code" needs a complete Mode 03 answer. On protocols 1 to 5 only, `NO DATA` counts
+  when `0100` answers right after. An empty UDS answer from another ECU proves nothing.
 
 ## Data and performance
 

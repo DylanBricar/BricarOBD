@@ -23,14 +23,7 @@ impl Elm327Connection {
         let response = self.send_command_timeout("0100", 10000).unwrap_or_default();
 
         if self.check_valid_pid_response(&response, "41 00") {
-            let proto = self.send_command("ATDPN").unwrap_or_default();
-            self.protocol_num = proto
-                .trim()
-                .chars()
-                .last()
-                .map(|c| c.to_string())
-                .unwrap_or_default();
-            self.protocol = Self::decode_protocol(&proto);
+            self.identify_protocol();
             self.parse_supported_pids_from_response(&response);
             dev_log::log_info(
                 "obd",
@@ -48,7 +41,7 @@ impl Elm327Connection {
     }
 
     /// Cycle through protocols — handles errors gracefully, tries multiple approaches per protocol
-    fn cycle_protocols(&mut self) -> Result<(), String> {
+    pub(super) fn cycle_protocols(&mut self) -> Result<(), String> {
         // Order: most common first (CAN 500k, CAN 250k, KWP fast, KWP slow, ISO, J1850)
         let protocols = [
             ("6", 6000, "ISO 15765-4 CAN 11-bit 500k"), // Most post-2008 vehicles

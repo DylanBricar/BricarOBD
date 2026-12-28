@@ -203,7 +203,7 @@ pub(super) fn read_dtc_mode_with_retry(
             // A CAN engine controller always answers Mode 03, even without a code.
             // Older protocols may stay silent, but so does a vehicle switched off.
             let is_silence_healthy =
-                response.contains("NO DATA") && !conn.is_can() && conn.vehicle_answers();
+                response.contains("NO DATA") && conn.may_stay_silent() && conn.answers_within(5000);
             interpret_dtc_mode(&response, is_silence_healthy, status.clone(), source, lang)
         });
         match &last_result {

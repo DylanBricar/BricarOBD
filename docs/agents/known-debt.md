@@ -10,7 +10,7 @@
 | 553 | `src-tauri/src/commands/dashboard.rs` |
 | 548 | `src-tauri/src/commands/vin_parser.rs` |
 | 532 | `src/stores/connection.test.ts` |
-| 533 | `src-tauri/src/obd/connection/mod.rs` |
+| 539 | `src-tauri/src/obd/connection/mod.rs` |
 | 457 | `src-tauri/src/obd/safety.rs` (includes its tests) |
 | 429 | `src-tauri/src/models/mod.rs` |
 | 425 | `src-tauri/src/commands/ecu_scan.rs` |
