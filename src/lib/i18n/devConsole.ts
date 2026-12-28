@@ -11,6 +11,7 @@ export const devConsole = {
     "devConsole.statusTotal": "{{total}} total / {{shown}} affichés",
     "devConsole.paused": "⏸ EN PAUSE",
     "devConsole.live": "● EN DIRECT",
+    "devConsole.openFolder": "Ouvrir le dossier des logs",
   },
   en: {
     "devConsole.title": "Dev Console",
@@ -24,5 +25,6 @@ export const devConsole = {
     "devConsole.statusTotal": "{{total}} total / {{shown}} shown",
     "devConsole.paused": "⏸ PAUSED",
     "devConsole.live": "● LIVE",
+    "devConsole.openFolder": "Open the log folder",
   },
 };

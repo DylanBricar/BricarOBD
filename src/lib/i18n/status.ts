@@ -5,7 +5,7 @@ export const status = {
     "status.connecting": "Connexion...",
     "status.error": "Erreur",
     "status.demo": "Démo",
-    "status.ready": "Prêt",
+    "status.mil": "Voyant moteur",
   },
   en: {
     "status.connected": "Connected",
@@ -13,6 +13,6 @@ export const status = {
     "status.connecting": "Connecting...",
     "status.error": "Error",
     "status.demo": "Demo",
-    "status.ready": "Ready",
+    "status.mil": "Engine light",
   },
 };

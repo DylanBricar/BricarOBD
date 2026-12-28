@@ -5,8 +5,7 @@ export const update = {
     "update.downloading": "Téléchargement de la mise à jour...",
     "update.restarting": "Mise à jour installée. Redémarrage...",
     "update.upToDate": "L'application est à jour",
-    "update.error": "Échec de la vérification des mises à jour",
-    "update.checkForUpdates": "Vérifier les mises à jour",
+    "update.error": "La mise à jour a échoué. Réessayez plus tard.",
   },
   en: {
     "update.available": "New version {{version}} available",
@@ -14,7 +13,6 @@ export const update = {
     "update.downloading": "Downloading update...",
     "update.restarting": "Update installed. Restarting...",
     "update.upToDate": "App is up to date",
-    "update.error": "Failed to check for updates",
-    "update.checkForUpdates": "Check for updates",
+    "update.error": "The update failed. Try again later.",
   },
 };
