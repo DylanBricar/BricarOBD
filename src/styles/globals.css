@@ -4,6 +4,7 @@
 @layer base {
   /* Dark theme (default) */
   :root, .dark {
+    color-scheme: dark;
     /* Chart and gauge colors */
     --obd-chart-cyan: #06B6D4;
     --obd-chart-cyan-light: #22D3EE;
@@ -57,6 +58,7 @@
 
   /* Light theme */
   .light {
+    color-scheme: light;
     --obd-chart-tooltip-bg: #FFFFFF;
     --obd-chart-tooltip-border: #E2E8F0;
     --obd-chart-text: #1E293B;
