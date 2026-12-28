@@ -47,6 +47,7 @@ export const dtc = {
     "dtc.clearUnverified": "Demande d'effacement envoyée, mais le résultat n'a pas pu être vérifié. Relancez une lecture.",
     "dtc.csvSeen": "Vu le",
     "dtc.csvCurrent": "présent",
+    "dtc.manufacturerCode": "Code propre au constructeur : sa signification change selon la marque. Vérifiez-la dans la documentation du véhicule.",
   },
   en: {
     "dtc.title": "Diagnostic Trouble Codes (DTC)",
@@ -96,5 +97,6 @@ export const dtc = {
     "dtc.clearUnverified": "Clear request sent, but the result could not be checked. Read the codes again.",
     "dtc.csvSeen": "Seen on",
     "dtc.csvCurrent": "present",
+    "dtc.manufacturerCode": "Manufacturer-specific code: its meaning depends on the make. Check it in the vehicle documentation.",
   },
 };

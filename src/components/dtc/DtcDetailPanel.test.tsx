@@ -251,4 +251,12 @@ describe("DtcDetailPanel", () => {
     );
     expect(screen.getByText("Check for air intake leaks")).toBeInTheDocument();
   });
+
+  it.each([["P1351", true], ["B1001", true], ["P0420", false], ["U0100", false], ["P2002", false]])(
+    "warns that the meaning of %s depends on the make: %s",
+    (code, isWarned) => {
+      render(<DtcDetailPanel selectedData={{ code, status: "active", description: "", source: "" }} t={mockT} onSearch={mockOnSearch} />);
+      expect(screen.queryByText("dtc.manufacturerCode") !== null).toBe(isWarned);
+    },
+  );
 });

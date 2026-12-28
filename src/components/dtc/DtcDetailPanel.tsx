@@ -1,5 +1,6 @@
 import { AlertTriangle, Wrench, ExternalLink, Video } from "lucide-react";
 import type { DtcCode, DtcHistoryEntry } from "@/stores/vehicle";
+import { isManufacturerCode } from "@/lib/dtcKeys";
 import { cn } from "@/lib/utils";
 import type { SearchPlatform } from "@/lib/webSearch";
 
@@ -46,6 +47,9 @@ export default function DtcDetailPanel({
           {t("dtc.description")}
         </h4>
         <p className="text-sm text-obd-text leading-relaxed">{selectedData.description}</p>
+        {isManufacturerCode(selectedData.code) && (
+          <p className="text-xs leading-relaxed text-obd-warning">{t("dtc.manufacturerCode")}</p>
+        )}
       </div>
 
       <div className="space-y-1">
