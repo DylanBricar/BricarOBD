@@ -529,4 +529,55 @@ describe("useConnectionStore()", () => {
       });
     });
   });
+
+  describe("after a page reload", () => {
+    /** The backend outlives the page: it still holds the connection of the previous one. */
+    const reloadPage = async () => {
+      let isBackendConnected = true;
+      let finishDisconnect = () => {};
+      vi.resetModules();
+      const { invoke: freshInvoke } = await import("@tauri-apps/api/core");
+      vi.mocked(freshInvoke).mockImplementation((command) => {
+        if (command === "disconnect_obd") {
+          return new Promise<void>((resolve) => {
+            finishDisconnect = () => {
+              isBackendConnected = false;
+              resolve();
+            };
+          });
+        }
+        return isBackendConnected ? Promise.reject("Already connected") : Promise.resolve({ make: "Peugeot" });
+      });
+      return { store: await import("./connection"), invoke: freshInvoke, finishDisconnect: () => finishDisconnect() };
+    };
+
+    it("ends the previous session once, before any new connection", async () => {
+      const { store, invoke: freshInvoke, finishDisconnect } = await reloadPage();
+      const { result } = renderHook(() => store.useConnectionStore());
+      void store.endPreviousSession();
+      void store.endPreviousSession();
+      let demo = Promise.resolve();
+      act(() => {
+        demo = result.current.connectDemo();
+      });
+      await act(async () => {
+        finishDisconnect();
+        await demo;
+      });
+      expect(result.current.status).toBe("demo");
+      expect(vi.mocked(freshInvoke).mock.calls.map(([command]) => command)).toEqual(["disconnect_obd", "connect_demo"]);
+    });
+
+    it("lets the user connect to an adapter", async () => {
+      const { store, finishDisconnect } = await reloadPage();
+      const { result } = renderHook(() => store.useConnectionStore());
+      void store.endPreviousSession();
+      await act(async () => {
+        const attempt = result.current.connect();
+        finishDisconnect();
+        await attempt;
+      });
+      expect(result.current.status).toBe("connected");
+    });
+  });
 });

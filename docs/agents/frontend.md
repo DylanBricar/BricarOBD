@@ -15,6 +15,9 @@ Applies to `src/**/*.{ts,tsx}`.
 - Connection state: custom store in `stores/connection.ts`, subscribed through
   `useEffect` (not `useState`) to avoid leaks. Vehicle data: `useVehicleData()`
   in `stores/vehicle.ts`.
+- The backend outlives the page: `endPreviousSession` disconnects it once per page load,
+  and every connection waits for it.
+- DTC history entries without a VIN (up to v2.0.32) stay under "unknown vehicle".
 - Polling has one source at a time: `manufacturerRef` is null in demo mode, and
   `changeRefreshRate` keeps the current source.
 - Every `useEffect` cleans up intervals, listeners, subscriptions, timers,

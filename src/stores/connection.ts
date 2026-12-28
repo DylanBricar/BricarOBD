@@ -99,11 +99,45 @@ interface AndroidWindow {
 
 const androidBridges = () => window as unknown as AndroidWindow;
 
+const releaseAndroidBridges = () => {
+  const { AndroidUsb, AndroidBle, AndroidWifi } = androidBridges();
+  for (const release of [
+    () => AndroidUsb?.stopBridge(),
+    () => AndroidBle?.stopBridge(),
+    () => AndroidWifi?.unbind(),
+  ]) {
+    try {
+      release();
+    } catch (e) {
+      devError("ui", `Android bridge: ${String(e)}`);
+    }
+  }
+};
+
+let previousSessionEnd: Promise<void> | null = null;
+
+/**
+ * A reloaded page starts disconnected while the backend still holds the adapter, and
+ * would refuse every new connection. Runs once per page load.
+ */
+export const endPreviousSession = (): Promise<void> => {
+  previousSessionEnd ??= (async () => {
+    releaseAndroidBridges();
+    try {
+      await invoke("disconnect_obd");
+    } catch (e) {
+      devError("ui", `Previous session: ${String(e)}`);
+    }
+  })();
+  return previousSessionEnd;
+};
+
 /** Shared by every kind of adapter: the backend answers with the vehicle or an error. */
 const openConnection = async (label: string, command: string, args: Record<string, unknown>) => {
   devInfo("ui", `${label}: connecting`);
   globalState = { ...globalState, status: "connecting", error: null };
   notify();
+  await previousSessionEnd;
   try {
     const vehicle = await invoke<VehicleInfo>(command, args);
     devInfo("ui", `${label}: connected to ${vehicle.make} ${vehicle.model}`);
@@ -126,21 +160,6 @@ const connectWifi = async (host: string, port: number, bridgeToken?: string) => 
 
 const connectBle = (deviceName: string) => openConnection("BLE", "connect_ble", { deviceName });
 
-const releaseAndroidBridges = () => {
-  const { AndroidUsb, AndroidBle, AndroidWifi } = androidBridges();
-  for (const release of [
-    () => AndroidUsb?.stopBridge(),
-    () => AndroidBle?.stopBridge(),
-    () => AndroidWifi?.unbind(),
-  ]) {
-    try {
-      release();
-    } catch (e) {
-      devError("ui", `Android bridge: ${String(e)}`);
-    }
-  }
-};
-
 const disconnect = async () => {
   try {
     await invoke("disconnect_obd");
@@ -161,6 +180,7 @@ const updateVehicle = (vehicle: VehicleInfo) => {
 
 /** Only the backend can start the demo: a refusal must never look like a vehicle. */
 const connectDemo = async () => {
+  await previousSessionEnd;
   try {
     const vehicle = await invoke<VehicleInfo>("connect_demo");
     devInfo("ui", "Demo mode activated");

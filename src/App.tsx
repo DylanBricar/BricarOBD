@@ -6,7 +6,7 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import Sidebar from "@/components/layout/Sidebar";
 import StatusBar from "@/components/layout/StatusBar";
 import PageRouter from "@/components/layout/PageRouter";
-import { useConnectionStore } from "@/stores/connection";
+import { endPreviousSession, useConnectionStore } from "@/stores/connection";
 import DevConsole from "@/components/DevConsole";
 import { useVehicleData } from "@/stores/vehicle";
 import type { EcuInfo } from "@/stores/vehicle";
@@ -99,6 +99,7 @@ function MainApp() {
   });
 
   useEffect(() => {
+    void endPreviousSession();
     void scanPorts();
   }, [scanPorts]);
 
