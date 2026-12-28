@@ -52,7 +52,7 @@ export default function History() {
     ...exported.map((session) => [
       session.date.toISOString(), session.vehicle, session.dtcCount ?? t("dtc.notRead"), session.dtcCodes.join("; "),
     ]),
-  ]);
+  ], false);
 
   const handleDelete = async (id: number) => {
     setDeletingId(null);
