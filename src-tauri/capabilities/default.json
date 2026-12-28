@@ -1,12 +1,24 @@
 {
   "identifier": "default",
-  "description": "Default capabilities for BricarOBD",
-  "windows": ["main", "dev-console"],
+  "description": "Main window",
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
-    "core:window:allow-create",
     "core:webview:allow-create-webview-window",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://www.google.com/search?*"
+        },
+        {
+          "url": "https://www.youtube.com/results?*"
+        }
+      ]
+    }
   ]
 }

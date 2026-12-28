@@ -1,7 +1,10 @@
 use super::{ChipType, Elm327Connection};
 use crate::obd::dev_log;
+use crate::obd::frames::TRUNCATED_MARKER;
 use crate::obd::transport::TransportType;
 use std::time::Duration;
+
+const UNREADABLE: char = '#';
 
 impl Elm327Connection {
     // ==================== SEND / RECEIVE ====================
@@ -18,6 +21,11 @@ impl Elm327Connection {
         cmd: &str,
         timeout_ms: u64,
     ) -> Result<String, String> {
+        if self.needs_drain {
+            // Otherwise the late answer would be read as the answer to this command.
+            self.flush_buffer();
+            self.needs_drain = false;
+        }
         let transport = self.transport.as_mut().ok_or("Not connected")?;
 
         // Log TX
@@ -45,11 +53,13 @@ impl Elm327Connection {
         let cmd_bytes = format!("{}\r", cmd);
         transport.write_bytes(cmd_bytes.as_bytes()).map_err(|e| {
             dev_log::log_error("obd", &format!("Write error: {}", e));
+            self.link_lost = true;
             e
         })?;
-        transport
-            .flush()
-            .map_err(|e| format!("Flush error: {}", e))?;
+        transport.flush().map_err(|e| {
+            self.link_lost = true;
+            format!("Flush error: {}", e)
+        })?;
 
         self.last_command_time = std::time::Instant::now();
 
@@ -76,7 +86,10 @@ impl Elm327Connection {
             match transport.read_bytes(&mut buf, 100) {
                 Ok(n) if n > 0 => {
                     for &byte in &buf[..n] {
-                        let ch = byte as char;
+                        let ch = Self::received_char(byte);
+                        if ch == '\0' {
+                            continue;
+                        }
                         if ch == '>' {
                             let clean = Self::clean_response(&response);
                             dev_log::log_rx(cmd, &clean);
@@ -105,31 +118,33 @@ impl Elm327Connection {
                 Ok(_) => {
                     // Transport read timeout (100ms) already provides backoff; no additional sleep needed
                 }
-                Err(_) => {
+                Err(e) => {
+                    dev_log::log_error("obd", &format!("Read error: {}", e));
                     self.consecutive_errors += 1;
+                    self.link_lost = true;
                     return Err("Transport read error".to_string());
                 }
             }
         }
 
-        // Timeout — return what we have if it looks useful
-        if !response.is_empty() {
-            let clean = Self::clean_response(&response);
-            // If we got a partial valid response, use it
-            if clean.contains("41")
-                || clean.contains("62")
-                || clean.contains("7E")
-                || clean.contains("59")
-            {
-                dev_log::log_rx(cmd, &format!("(partial) {}", clean));
-                return Ok(clean);
-            }
-            dev_log::log_rx(cmd, &format!("(timeout) {}", clean));
-            Ok(clean)
-        } else {
+        self.needs_drain = true;
+        let clean = Self::clean_response(&response);
+        if clean.is_empty() {
             self.consecutive_errors += 1;
             dev_log::log_error("obd", &format!("Timeout: {} ({}ms)", cmd, timeout_ms));
-            Err(format!("Timeout on command: {}", cmd))
+            return Err(format!("Timeout on command: {}", cmd));
+        }
+        dev_log::log_rx(cmd, &format!("(timeout) {}", clean));
+        Ok(format!("{clean}\n{TRUNCATED_MARKER}"))
+    }
+
+    /// Adapter text is ASCII. NUL bytes are noise the ELM327 can insert; any
+    /// other byte is a transmission error that makes its token unreadable.
+    fn received_char(byte: u8) -> char {
+        if byte.is_ascii() {
+            char::from(byte)
+        } else {
+            UNREADABLE
         }
     }
 
@@ -157,6 +172,9 @@ impl Elm327Connection {
                 // (PID not supported, ECU not responding) that callers check for
                 || l.starts_with("TIMEOUT")
                 || l == "?"
+                // The adapter flags a line whose checksum or content is wrong
+                || l.contains("<DATA ERROR")
+                || l.contains("<RX ERROR")
                 // NOTE: "OK" is kept for AT commands (only valid response),
                 // but filtered from OBD data responses where it's noise
                 // Filter echo residues (AT commands echoed back)
@@ -193,6 +211,20 @@ impl Elm327Connection {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_the_adapter_flags_as_wrong_are_dropped() {
+        let cleaned = Elm327Connection::clean_response(
+            "41 0C 1A F8 <DATA ERROR\n41 0C 1B 00\n7E8 10 <RX ERROR",
+        );
+        assert_eq!(cleaned, "41 0C 1B 00");
+    }
+
+    #[test]
+    fn received_bytes_always_become_ascii() {
+        assert!((0..=u8::MAX).all(|byte| Elm327Connection::received_char(byte).is_ascii()));
+        assert_eq!(Elm327Connection::received_char(b'4'), '4');
+    }
 
     #[test]
     fn test_clean_response_filters_searching() {

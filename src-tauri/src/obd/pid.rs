@@ -9,9 +9,18 @@ fn pn(lang: &str, fr: &str, en: &str) -> String {
     }
 }
 
-/// Decode PID value from raw bytes
+/// PIDs whose value needs the second data byte
+fn uses_second_byte(pid: u16) -> bool {
+    matches!(
+        pid,
+        0x03 | 0x0C | 0x10 | 0x1F | 0x21..=0x2B | 0x31 | 0x32 | 0x34..=0x3F | 0x42..=0x44
+            | 0x4D | 0x4E | 0x5D | 0x5E | 0x63 | 0x67 | 0x68
+    )
+}
+
+/// Decode PID value from raw bytes. A cut answer has no value.
 pub fn decode_pid(pid: u16, data: &[u8]) -> Option<f64> {
-    if data.is_empty() {
+    if data.is_empty() || (uses_second_byte(pid) && data.len() < 2) {
         return None;
     }
 
@@ -1118,7 +1127,7 @@ pub fn get_pid_definitions(lang: &str) -> Vec<PidDefinition> {
             ),
             unit: "°C".into(),
             min: -40.0,
-            max: 210.0,
+            max: 215.0,
             bytes: 1,
         },
         PidDefinition {
@@ -1387,8 +1396,9 @@ mod tests {
 
     #[test]
     fn test_decode_two_byte_with_one_byte() {
-        // RPM with 1 byte — B defaults to 0
-        assert!(approx_eq(decode_pid(0x0C, &[0x0C]).unwrap(), 768.0));
+        // A cut RPM answer must not be shown as a lower engine speed
+        assert_eq!(decode_pid(0x0C, &[0x0C]), None);
+        assert_eq!(decode_pid(0x42, &[0x36]), None);
     }
 
     #[test]

@@ -1,4 +1,5 @@
 use super::connection_helpers::is_private_ip;
+use super::connection_session::{identify_vehicle, ConnectionAttempt};
 use super::vin_parser;
 use crate::models::VehicleInfo;
 use crate::obd::transport::{self, OBDTransport};
@@ -21,18 +22,7 @@ pub async fn connect_wifi(
     port: u16,
     bridge_token: Option<String>,
 ) -> Result<VehicleInfo, String> {
-    {
-        let guard = super::connection::CONNECTION
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if !matches!(*guard, super::connection::ConnectionMode::Disconnected) {
-            return Err(super::connection::err_msg(
-                "Déjà connecté",
-                "Already connected",
-            ));
-        }
-    }
-    super::connection::clear_obd_cancel();
+    let attempt = ConnectionAttempt::begin()?;
 
     // Validate host is a private/link-local IP to prevent connecting to arbitrary servers
     if !is_private_ip(&host) {
@@ -72,21 +62,7 @@ pub async fn connect_wifi(
                 &format!("WiFi ELM327 connected: {}", conn.elm_version),
             );
 
-            // Read VIN
-            let vin_response = conn.send_command("0902").unwrap_or_default();
-            let vin = vin_parser::parse_vin_response(&vin_response);
-            let vin_info = crate::obd::vin::decode_vin(&vin);
-            conn.vin = vin_info.vin.clone();
-
-            let model = super::database::find_vehicle_model_sync(&vin_info.make);
-            let info = VehicleInfo {
-                vin: vin_info.vin,
-                make: vin_info.make,
-                model: model.unwrap_or_default(),
-                year: vin_info.year,
-                protocol: conn.protocol.clone(),
-                elm_version: conn.elm_version.clone(),
-            };
+            let info = identify_vehicle(&mut conn);
             Ok((conn, info))
         })
         .await
@@ -96,10 +72,7 @@ pub async fn connect_wifi(
         })?;
 
     let (conn, info) = result?;
-    let mut guard = super::connection::CONNECTION
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    *guard = super::connection::ConnectionMode::Real(Box::new(conn));
+    attempt.establish(super::connection::ConnectionMode::Real(Box::new(conn)))?;
     Ok(info)
 }
 
@@ -170,44 +143,41 @@ pub fn set_manual_vin(vin: String) -> Result<VehicleInfo, String> {
 
     // Preserve protocol/elm_version from current connection if available
     let (protocol, elm_version) = {
-        let guard = super::connection::CONNECTION
+        let mut guard = super::connection::CONNECTION
             .lock()
             .unwrap_or_else(|e| e.into_inner());
-        match &*guard {
+        match &mut *guard {
             super::connection::ConnectionMode::Real(conn) => {
+                // Codes saved from now on belong to this vehicle.
+                conn.vin = vin_info.vin.clone();
                 (conn.protocol.clone(), conn.elm_version.clone())
             }
-            super::connection::ConnectionMode::Demo => (
-                "ISO 15765-4 CAN (Simulated)".to_string(),
-                "Demo v1.0".to_string(),
-            ),
-            super::connection::ConnectionMode::Disconnected => ("".to_string(), "".to_string()),
+            super::connection::ConnectionMode::Demo => {
+                return Err(super::connection::err_msg(
+                    "Le VIN ne peut pas être modifié en mode démo",
+                    "The VIN cannot be changed in demo mode",
+                ));
+            }
+            super::connection::ConnectionMode::Disconnected => (String::new(), String::new()),
         }
     };
 
     crate::obd::dev_log::log_info(
         "connection",
         &format!(
-            "Manual VIN set: {}, Make: {}, Country: {}, Year: {}",
-            vin_info.vin, vin_info.make, vin_info.country, vin_info.year
+            "Manual VIN set, make: {}, country: {}, year: {}",
+            vin_info.make, vin_info.country, vin_info.year
         ),
     );
 
-    let model = super::database::find_vehicle_model_sync(&vin_info.make);
     Ok(VehicleInfo {
         vin: vin_info.vin,
         make: vin_info.make,
-        model: model.unwrap_or_default(),
+        model: String::new(),
         year: vin_info.year,
         protocol,
         elm_version,
     })
-}
-
-/// Check if VIN cache exists
-#[command]
-pub fn has_vin_cache(vin: String) -> bool {
-    crate::obd::vin_cache::has_cache(&vin)
 }
 
 /// Clear VIN cache for a specific VIN

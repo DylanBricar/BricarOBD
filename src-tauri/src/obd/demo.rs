@@ -209,6 +209,14 @@ impl DemoConnection {
             .collect()
     }
 
+    /// Confirmed codes announced with the simulated engine light
+    pub fn active_dtc_count() -> u8 {
+        let active = Self::get_dtcs("en")
+            .into_iter()
+            .filter(|dtc| dtc.status == DtcStatus::Active);
+        u8::try_from(active.count()).unwrap_or(u8::MAX)
+    }
+
     /// Get demo DTCs
     pub fn get_dtcs(lang: &str) -> Vec<DtcCode> {
         let codes = vec![
@@ -231,7 +239,7 @@ impl DemoConnection {
                     causes,
                     quick_check,
                     difficulty,
-                    ecu_context: Some("Engine (ECM)".to_string()),
+                    ecu_context: Some(pn(lang, "Moteur (ECM)", "Engine (ECM)").to_string()),
                 }
             })
             .collect()
@@ -403,93 +411,111 @@ impl DemoConnection {
         };
         vec![
             Mode06Result {
-                tid: 0x01,
-                mid: 0x00,
-                name: pn("Raté d'allumage Cyl.1", "Misfire Cylinder 1"),
+                tid: 0x0C,
+                mid: 0xA2,
+                name: pn(
+                    "Ratés d'allumage cylindre 1 — cycle de conduite actuel ou dernier",
+                    "Misfire cylinder 1 — current or last driving cycle",
+                ),
                 unit: "count".into(),
                 test_value: 0.0,
-                min_limit: 0.0,
-                max_limit: 5.0,
+                min_limit: Some(0.0),
+                max_limit: Some(5.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x02,
-                mid: 0x00,
-                name: pn("Raté d'allumage Cyl.2", "Misfire Cylinder 2"),
+                tid: 0x0C,
+                mid: 0xA3,
+                name: pn(
+                    "Ratés d'allumage cylindre 2 — cycle de conduite actuel ou dernier",
+                    "Misfire cylinder 2 — current or last driving cycle",
+                ),
                 unit: "count".into(),
                 test_value: 1.0,
-                min_limit: 0.0,
-                max_limit: 5.0,
+                min_limit: Some(0.0),
+                max_limit: Some(5.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x03,
-                mid: 0x00,
-                name: pn("Raté d'allumage Cyl.3", "Misfire Cylinder 3"),
+                tid: 0x0C,
+                mid: 0xA4,
+                name: pn(
+                    "Ratés d'allumage cylindre 3 — cycle de conduite actuel ou dernier",
+                    "Misfire cylinder 3 — current or last driving cycle",
+                ),
                 unit: "count".into(),
                 test_value: 0.0,
-                min_limit: 0.0,
-                max_limit: 5.0,
+                min_limit: Some(0.0),
+                max_limit: Some(5.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x04,
-                mid: 0x00,
-                name: pn("Raté d'allumage Cyl.4", "Misfire Cylinder 4"),
+                tid: 0x0C,
+                mid: 0xA5,
+                name: pn(
+                    "Ratés d'allumage cylindre 4 — cycle de conduite actuel ou dernier",
+                    "Misfire cylinder 4 — current or last driving cycle",
+                ),
                 unit: "count".into(),
                 test_value: 0.0,
-                min_limit: 0.0,
-                max_limit: 5.0,
+                min_limit: Some(0.0),
+                max_limit: Some(5.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x21,
-                mid: 0x01,
-                name: pn("Efficacité catalyseur B1", "Catalyst Efficiency B1"),
+                tid: 0x80,
+                mid: 0x21,
+                name: pn("Catalyseur, banc 1 — test 80", "Catalyst, bank 1 — test 80"),
                 unit: "ratio".into(),
                 test_value: 0.82,
-                min_limit: 0.70,
-                max_limit: 1.00,
+                min_limit: Some(0.70),
+                max_limit: Some(1.00),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x29,
-                mid: 0x11,
-                name: pn("Temps réponse O2 B1S1", "O2 Response Time B1S1"),
+                tid: 0x05,
+                mid: 0x01,
+                name: pn(
+                    "Sonde O2, banc 1, capteur 1 — temps de passage riche vers pauvre",
+                    "O2 sensor, bank 1, sensor 1 — rich to lean switch time",
+                ),
                 unit: "ms".into(),
                 test_value: 120.0,
-                min_limit: 0.0,
-                max_limit: 100.0,
+                min_limit: Some(0.0),
+                max_limit: Some(100.0),
                 passed: false,
             },
             Mode06Result {
-                tid: 0x31,
-                mid: 0x00,
-                name: pn("Fuite EVAP (grande)", "EVAP Large Leak"),
+                tid: 0x80,
+                mid: 0x3B,
+                name: pn(
+                    "Fuite EVAP (1 mm) — test 80",
+                    "EVAP leak (0.040 inch) — test 80",
+                ),
                 unit: "Pa".into(),
                 test_value: 12.0,
-                min_limit: 0.0,
-                max_limit: 50.0,
+                min_limit: Some(0.0),
+                max_limit: Some(50.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x35,
-                mid: 0x00,
-                name: pn("Purge EVAP", "EVAP Purge Flow"),
+                tid: 0x80,
+                mid: 0x3D,
+                name: pn("Débit de purge EVAP — test 80", "EVAP purge flow — test 80"),
                 unit: "%".into(),
                 test_value: 95.0,
-                min_limit: 75.0,
-                max_limit: 100.0,
+                min_limit: Some(75.0),
+                max_limit: Some(100.0),
                 passed: true,
             },
             Mode06Result {
-                tid: 0x3C,
-                mid: 0x00,
-                name: pn("Débit EGR", "EGR Flow Rate"),
+                tid: 0x80,
+                mid: 0x31,
+                name: pn("EGR, banc 1 — test 80", "EGR, bank 1 — test 80"),
                 unit: "%".into(),
                 test_value: 88.0,
-                min_limit: 60.0,
-                max_limit: 100.0,
+                min_limit: Some(60.0),
+                max_limit: Some(100.0),
                 passed: true,
             },
         ]

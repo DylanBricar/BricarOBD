@@ -14,6 +14,7 @@ pub struct LogEntry {
 }
 
 const MAX_ENTRIES: usize = 5000;
+const MAX_LOG_FILES: usize = 10;
 
 static LOG_BUFFER: Mutex<Option<VecDeque<LogEntry>>> = Mutex::new(None);
 static LOG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
@@ -123,28 +124,56 @@ pub fn get_all_logs() -> Vec<LogEntry> {
         .unwrap_or_default()
 }
 
-/// Get logs since a given index (for incremental polling)
-pub fn get_logs_since(since_index: usize) -> Vec<LogEntry> {
-    let guard = get_buffer();
-    let evicted = EVICTED_COUNT.load(Relaxed) as usize;
-    let adjusted_index = since_index.saturating_sub(evicted);
-    guard
-        .as_ref()
-        .map(|b| b.iter().skip(adjusted_index).cloned().collect())
-        .unwrap_or_default()
+/// Entries added since a position returned by an earlier call
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogPage {
+    pub next_index: u64,
+    pub entries: Vec<LogEntry>,
 }
 
-/// Get total log count
-pub fn log_count() -> usize {
+/// Get logs since a given position (for incremental polling)
+pub fn get_logs_since(since_index: u64) -> LogPage {
     let guard = get_buffer();
-    guard.as_ref().map(|b| b.len()).unwrap_or(0)
+    let evicted = EVICTED_COUNT.load(Relaxed);
+    let skipped = usize::try_from(since_index.saturating_sub(evicted)).unwrap_or(usize::MAX);
+    let entries = guard.iter().flatten().skip(skipped).cloned().collect();
+    let length = guard.as_ref().map_or(0, VecDeque::len);
+    LogPage {
+        next_index: evicted + length as u64,
+        entries,
+    }
 }
 
-/// Clear all logs
+/// Clear all logs. Positions keep increasing, so that readers miss nothing.
 pub fn clear_logs() {
     let mut guard = get_buffer();
     if let Some(buf) = guard.as_mut() {
+        EVICTED_COUNT.fetch_add(buf.len() as u64, Relaxed);
         buf.clear();
+    }
+}
+
+/// Keep the newest session logs: they contain vehicle data and must not pile up
+fn remove_old_logs(log_dir: &std::path::Path) {
+    let mut logs: Vec<_> = std::fs::read_dir(log_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("bricarobd_") && name.ends_with(".log"))
+        })
+        .collect();
+    // The names contain the start time, so they sort by age.
+    logs.sort();
+    let excess = logs.len().saturating_sub(MAX_LOG_FILES);
+    for path in logs.iter().take(excess) {
+        if let Err(error) = std::fs::remove_file(path) {
+            tracing::warn!("Cannot remove an old log file: {error}");
+        }
     }
 }
 
@@ -166,6 +195,7 @@ pub fn init_log_file() {
                 if let Ok(mut file_guard) = LOG_FILE.lock() {
                     *file_guard = Some(file);
                 }
+                remove_old_logs(&log_dir);
             }
             Err(e) => {
                 eprintln!("Failed to create log file: {}", e);
@@ -261,24 +291,36 @@ mod tests {
     }
 
     #[test]
-    fn test_log_count() {
+    fn readers_miss_nothing_after_a_clear() {
         let _guard = TEST_LOCK.lock().unwrap();
         clear_logs();
-        assert_eq!(log_count(), 0);
-        log_info("src1", "msg1");
-        assert_eq!(log_count(), 1);
-        log_info("src2", "msg2");
-        assert_eq!(log_count(), 2);
+        log_info("src", "before");
+        let position = get_logs_since(0).next_index;
+        clear_logs();
+        assert!(get_all_logs().is_empty());
+        log_info("src", "after");
+        let page = get_logs_since(position);
+        assert_eq!(page.entries.len(), 1);
+        assert_eq!(page.entries[0].message, "after");
+        assert_eq!(page.next_index, position + 1);
     }
 
     #[test]
-    fn test_clear_logs() {
-        let _guard = TEST_LOCK.lock().unwrap();
-        clear_logs();
-        log_info("src", "msg");
-        assert_eq!(log_count(), 1);
-        clear_logs();
-        assert_eq!(log_count(), 0);
+    fn only_the_newest_log_files_are_kept() {
+        let dir = std::env::temp_dir().join(format!("bricarobd-logs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("create test directory");
+        for day in 1..=MAX_LOG_FILES + 2 {
+            std::fs::write(dir.join(format!("bricarobd_202601{day:02}_000000.log")), "")
+                .expect("write log");
+        }
+        std::fs::write(dir.join("notes.txt"), "").expect("write other file");
+
+        remove_old_logs(&dir);
+
+        assert!(!dir.join("bricarobd_20260102_000000.log").exists());
+        assert!(dir.join("bricarobd_20260103_000000.log").exists());
+        assert!(dir.join("notes.txt").exists());
+        std::fs::remove_dir_all(&dir).expect("remove test directory");
     }
 
     #[test]
@@ -318,22 +360,13 @@ mod tests {
     fn test_get_logs_since() {
         let _guard = TEST_LOCK.lock().unwrap();
         clear_logs();
+        let start = get_logs_since(0).next_index;
         log_info("src1", "msg1");
         log_info("src2", "msg2");
         log_info("src3", "msg3");
-        let logs = get_logs_since(1);
-        assert_eq!(logs.len(), 2);
-        assert_eq!(logs[0].message, "msg2");
-        assert_eq!(logs[1].message, "msg3");
-    }
-
-    #[test]
-    fn test_get_logs_since_beyond_length() {
-        let _guard = TEST_LOCK.lock().unwrap();
-        clear_logs();
-        log_info("src1", "msg1");
-        log_info("src2", "msg2");
-        let logs = get_logs_since(100);
-        assert!(logs.is_empty());
+        let page = get_logs_since(start + 1);
+        assert_eq!(page.entries.len(), 2);
+        assert_eq!(page.entries[0].message, "msg2");
+        assert!(get_logs_since(page.next_index + 100).entries.is_empty());
     }
 }

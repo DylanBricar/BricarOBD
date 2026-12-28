@@ -1,6 +1,7 @@
 use super::dashboard_did::decode_did_value;
 use super::dashboard_discovery::{DISCOVERED_DIDS, DISCOVERED_PIDS};
 use crate::commands::connection::{is_demo, with_real_connection};
+use crate::db::database::DidNames;
 use crate::models::PidValue;
 use crate::obd::demo::DemoConnection;
 use crate::obd::dev_log;
@@ -21,13 +22,12 @@ static PID_POLL_CURSOR: Mutex<usize> = Mutex::new(0);
 static DID_POLL_CURSOR: Mutex<usize> = Mutex::new(0);
 const STANDARD_PIDS_PER_CYCLE: usize = 12;
 const MANUFACTURER_DIDS_PER_CYCLE: usize = 6;
-type DidInfo = (String, String, String);
-type DidInfoCache = HashMap<String, DidInfo>;
+/// Catalog names per (ECU request address, identifier); `None` when unknown
+type DidInfoCache = HashMap<(String, u16), Option<DidNames>>;
 type RawPidResult = (u16, String, String, Vec<u8>);
 type PidQuerySummary = (Vec<RawPidResult>, Vec<(u16, bool)>, usize, usize);
 
-// Cache for DID info from SQLite DB — populated once per session, avoids per-poll DB queries
-// Key: DID hex string (e.g. "2282"), Value: (name_en, name_fr, ecu_name)
+// Filled once per session, to avoid a catalog query on each poll
 static DID_INFO_CACHE: Mutex<Option<DidInfoCache>> = Mutex::new(None);
 
 fn rotating_window<T: Clone>(items: &[T], cursor: &Mutex<usize>, budget: usize) -> Vec<T> {
@@ -279,16 +279,12 @@ fn get_pid_data_real_inner() -> Vec<PidValue> {
     results
 }
 
-/// Get all supported PIDs definitions
-#[command]
-pub fn get_all_pids() -> Vec<crate::models::PidDefinition> {
-    let lang = super::connection::get_lang();
-    let pids = pid::get_pid_definitions(&lang);
-    dev_log::log_debug(
-        "dashboard",
-        &format!("Retrieved {} PID definitions", pids.len()),
-    );
-    pids
+fn catalog_did_names(did: u16, header: &str, manufacturer: &str) -> Option<DidNames> {
+    let id = format!("{did:04X}");
+    super::database::with_db(|db| db.get_did_names(std::slice::from_ref(&id), header, manufacturer))
+        .map_err(|error| dev_log::log_warn("dashboard", &format!("DID name lookup: {error}")))
+        .ok()?
+        .remove(&id)
 }
 
 /// Get extended PID data including manufacturer-specific DIDs
@@ -412,21 +408,10 @@ fn get_pid_data_extended_inner(manufacturer: String) -> Vec<PidValue> {
     {
         let mut cache_guard = DID_INFO_CACHE.lock().unwrap_or_else(|e| e.into_inner());
         let cache = cache_guard.get_or_insert_with(HashMap::new);
-        let initial_size = cache.len();
-        let missing: Vec<String> = parsed_dids
-            .iter()
-            .map(|(did_id, _, _)| format!("{did_id:04X}"))
-            .filter(|did| !cache.contains_key(did))
-            .collect();
-        cache.extend(super::database::get_did_info_batch_sync(
-            &missing,
-            &manufacturer,
-        ));
-        if cache.len() != initial_size {
-            dev_log::log_info(
-                "dashboard",
-                &format!("DID info cache contains {} entries from DB", cache.len()),
-            );
+        for &(did_id, _, header) in &parsed_dids {
+            cache
+                .entry((header.to_string(), did_id))
+                .or_insert_with(|| catalog_did_names(did_id, header, &manufacturer));
         }
     }
 
@@ -443,25 +428,19 @@ fn get_pid_data_extended_inner(manufacturer: String) -> Vec<PidValue> {
         let history = history_guard.get_or_insert_with(HashMap::new);
 
         for (did_id, did_name, request_header, response_bytes) in &did_results {
-            // Format hex once per DID
-            let did_hex = format!("{:04X}", did_id);
-            let db_info = cache.get(&did_hex);
-
-            // Choose best name: DB name (localized) > ecu_profiles name > fallback
-            let base_name = if let Some((name_en, name_fr, _ecu)) = db_info {
-                let name = if lang == "fr" && !name_fr.is_empty() {
-                    name_fr
-                } else {
-                    name_en
-                };
-                if !name.is_empty() {
-                    name.clone()
-                } else {
-                    did_name.clone()
-                }
-            } else {
-                did_name.clone()
-            };
+            // Localized catalog name, else the name of the ECU profile
+            let base_name = cache
+                .get(&(request_header.clone(), *did_id))
+                .and_then(Option::as_ref)
+                .map(|names| {
+                    if lang == "fr" && !names.fr.is_empty() {
+                        names.fr.clone()
+                    } else {
+                        names.en.clone()
+                    }
+                })
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| did_name.clone());
             let display_name = format!("{base_name} [ECU {request_header}]");
 
             // Keep undocumented manufacturer data raw until an authoritative
@@ -502,8 +481,6 @@ fn get_pid_data_extended_inner(manufacturer: String) -> Vec<PidValue> {
 
     results
 }
-
-// discover_vehicle_params, get_discovery_progress, and discovery statics moved to dashboard_discovery.rs
 
 /// Reset the PID failure blacklist (call when reconnecting or switching vehicles)
 #[command]
@@ -574,5 +551,3 @@ pub async fn get_battery_voltage() -> Option<f64> {
     .await
     .unwrap_or(None)
 }
-
-// get_discovery_progress and reset_discovered_params_inner moved to dashboard_discovery.rs

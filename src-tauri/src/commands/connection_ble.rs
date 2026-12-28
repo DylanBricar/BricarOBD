@@ -1,3 +1,6 @@
+#[cfg(feature = "mobile")]
+use super::connection_session::identify_vehicle;
+use super::connection_session::ConnectionAttempt;
 use crate::models::VehicleInfo;
 use tauri::command;
 
@@ -28,18 +31,7 @@ pub async fn scan_ble(timeout_ms: Option<u64>) -> Result<Vec<serde_json::Value>,
 /// Connect to an ELM327 adapter via Bluetooth BLE
 #[command]
 pub async fn connect_ble(device_name: String) -> Result<VehicleInfo, String> {
-    {
-        let guard = super::connection::CONNECTION
-            .lock()
-            .unwrap_or_else(|e| e.into_inner());
-        if !matches!(*guard, super::connection::ConnectionMode::Disconnected) {
-            return Err(super::connection::err_msg(
-                "Déjà connecté",
-                "Already connected",
-            ));
-        }
-    }
-    super::connection::clear_obd_cancel();
+    let attempt = ConnectionAttempt::begin()?;
 
     crate::obd::dev_log::log_info("connection", &format!("BLE connect: {}", device_name));
 
@@ -61,20 +53,7 @@ pub async fn connect_ble(device_name: String) -> Result<VehicleInfo, String> {
                     &format!("BLE ELM327 connected: {}", conn.elm_version),
                 );
 
-                let vin_response = conn.send_command("0902").unwrap_or_default();
-                let vin = super::vin_parser::parse_vin_response(&vin_response);
-                let vin_info = crate::obd::vin::decode_vin(&vin);
-                conn.vin = vin_info.vin.clone();
-
-                let model = super::database::find_vehicle_model_sync(&vin_info.make);
-                let info = VehicleInfo {
-                    vin: vin_info.vin,
-                    make: vin_info.make,
-                    model: model.unwrap_or_default(),
-                    year: vin_info.year,
-                    protocol: conn.protocol.clone(),
-                    elm_version: conn.elm_version.clone(),
-                };
+                let info = identify_vehicle(&mut conn);
                 Ok((conn, info))
             }
             #[cfg(not(feature = "mobile"))]
@@ -90,9 +69,6 @@ pub async fn connect_ble(device_name: String) -> Result<VehicleInfo, String> {
         })?;
 
     let (conn, info) = result?;
-    let mut guard = super::connection::CONNECTION
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    *guard = super::connection::ConnectionMode::Real(Box::new(conn));
+    attempt.establish(super::connection::ConnectionMode::Real(Box::new(conn)))?;
     Ok(info)
 }

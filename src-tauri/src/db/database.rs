@@ -5,6 +5,22 @@ use tracing::info;
 
 use crate::models::AppSettings;
 
+/// Catalog names of a data identifier
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct DidNames {
+    pub en: String,
+    pub fr: String,
+}
+
+/// LIKE pattern for a literal text, with `\\` as the escape character
+fn contains_pattern(text: &str) -> String {
+    let escaped = text
+        .replace('\\', "\\\\")
+        .replace('%', "\\%")
+        .replace('_', "\\_");
+    format!("%{escaped}%")
+}
+
 /// SQLite database for BricarOBD
 /// Ships with a pre-built DB containing 3.17M operations, 90 vehicle profiles, 4866 ECUs
 pub struct Database {
@@ -75,8 +91,6 @@ impl Database {
         Ok(db)
     }
 
-    // ==================== OPERATIONS (3.27M) ====================
-
     /// Get total operations count (cached after first call — pre-built DB is read-only)
     pub fn operations_count(&self) -> u64 {
         use std::sync::atomic::{AtomicU64, Ordering};
@@ -117,238 +131,6 @@ impl Database {
             u64::try_from(profiles).unwrap_or(0),
             u64::try_from(ecus).unwrap_or(0),
         )
-    }
-
-    /// Search operations by keyword (name, ECU, DID).
-    /// Requires at least 2 characters to avoid full-table scans on 3.27M rows.
-    pub fn search_operations(
-        &self,
-        query: &str,
-        limit: u32,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        if query.trim().len() < 2 {
-            return Ok(Vec::new());
-        }
-        let mut stmt = self.catalog.prepare(
-            "SELECT o.id, n.name, o.name_fr, o.sentbytes, o.service, o.did, o.op_type,
-                    e.name, o.ecu_tx, o.ecu_rx, v.name, o.risk
-             FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             LEFT JOIN ecu_names e ON o.ecu_name_id = e.id
-             LEFT JOIN vehicles v ON o.vehicle_id = v.id
-             WHERE n.name LIKE ?1 ESCAPE '\\' OR e.name LIKE ?1 ESCAPE '\\' OR o.did LIKE ?1 ESCAPE '\\' OR o.sentbytes LIKE ?1 ESCAPE '\\'
-             LIMIT ?2"
-        ).map_err(|e| format!("Query failed: {}", e))?;
-
-        let escaped_query = query.replace('%', "\\%").replace('_', "\\_");
-        let pattern = format!("%{}%", escaped_query);
-        let rows = stmt
-            .query_map(params![pattern, limit], |row| {
-                Ok(serde_json::json!({
-                    "id": row.get::<_, String>(0).unwrap_or_default(),
-                    "name": row.get::<_, String>(1).unwrap_or_default(),
-                    "name_fr": row.get::<_, String>(2).unwrap_or_default(),
-                    "sentbytes": row.get::<_, String>(3).unwrap_or_default(),
-                    "service": row.get::<_, String>(4).unwrap_or_default(),
-                    "did": row.get::<_, String>(5).unwrap_or_default(),
-                    "type": row.get::<_, String>(6).unwrap_or_default(),
-                    "ecu_name": row.get::<_, String>(7).unwrap_or_default(),
-                    "ecu_tx": row.get::<_, String>(8).unwrap_or_default(),
-                    "ecu_rx": row.get::<_, String>(9).unwrap_or_default(),
-                    "vehicle": row.get::<_, String>(10).unwrap_or_default(),
-                    "risk": row.get::<_, String>(11).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    /// Get operations for a vehicle make (e.g. "Peugeot")
-    pub fn get_operations_for_vehicle(
-        &self,
-        vehicle: &str,
-        limit: u32,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        let mut stmt = self
-            .catalog
-            .prepare(
-                "SELECT o.id, n.name, o.name_fr, o.sentbytes, o.service, o.did, o.op_type,
-                    e.name, o.ecu_tx, o.ecu_rx, o.risk
-             FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             LEFT JOIN ecu_names e ON o.ecu_name_id = e.id
-             JOIN vehicles v ON o.vehicle_id = v.id AND v.name LIKE ?1 ESCAPE '\\'
-             LIMIT ?2",
-            )
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        let escaped_vehicle = vehicle.replace('%', "\\%").replace('_', "\\_");
-        let pattern = format!("%{}%", escaped_vehicle);
-        let rows = stmt
-            .query_map(params![pattern, limit], |row| {
-                Ok(serde_json::json!({
-                    "id": row.get::<_, String>(0).unwrap_or_default(),
-                    "name": row.get::<_, String>(1).unwrap_or_default(),
-                    "name_fr": row.get::<_, String>(2).unwrap_or_default(),
-                    "sentbytes": row.get::<_, String>(3).unwrap_or_default(),
-                    "service": row.get::<_, String>(4).unwrap_or_default(),
-                    "did": row.get::<_, String>(5).unwrap_or_default(),
-                    "type": row.get::<_, String>(6).unwrap_or_default(),
-                    "ecu_name": row.get::<_, String>(7).unwrap_or_default(),
-                    "ecu_tx": row.get::<_, String>(8).unwrap_or_default(),
-                    "ecu_rx": row.get::<_, String>(9).unwrap_or_default(),
-                    "risk": row.get::<_, String>(10).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    /// Get read operations for ECU + vehicle (used by Live Data & Dashboard)
-    pub fn get_read_operations(
-        &self,
-        ecu_name: &str,
-        vehicle: &str,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        let mut stmt = self
-            .catalog
-            .prepare(
-                "SELECT o.id, n.name, o.name_fr, o.sentbytes, o.did, o.ecu_tx, o.ecu_rx
-             FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             JOIN ecu_names e ON o.ecu_name_id = e.id AND e.name LIKE ?1 ESCAPE '\\'
-             JOIN vehicles v ON o.vehicle_id = v.id AND v.name LIKE ?2 ESCAPE '\\'
-             WHERE o.op_type = 'read'
-             LIMIT 500",
-            )
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        let escaped_ecu = ecu_name.replace('%', "\\%").replace('_', "\\_");
-        let escaped_vehicle = vehicle.replace('%', "\\%").replace('_', "\\_");
-        let ecu_pat = format!("%{}%", escaped_ecu);
-        let veh_pat = format!("%{}%", escaped_vehicle);
-        let rows = stmt
-            .query_map(params![ecu_pat, veh_pat], |row| {
-                Ok(serde_json::json!({
-                    "id": row.get::<_, String>(0).unwrap_or_default(),
-                    "name": row.get::<_, String>(1).unwrap_or_default(),
-                    "name_fr": row.get::<_, String>(2).unwrap_or_default(),
-                    "sentbytes": row.get::<_, String>(3).unwrap_or_default(),
-                    "did": row.get::<_, String>(4).unwrap_or_default(),
-                    "ecu_tx": row.get::<_, String>(5).unwrap_or_default(),
-                    "ecu_rx": row.get::<_, String>(6).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    /// Get write operations for ECU (used by Advanced page)
-    pub fn get_write_operations(
-        &self,
-        ecu_name: &str,
-        vehicle: &str,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        let mut stmt = self
-            .catalog
-            .prepare(
-                "SELECT o.id, n.name, o.name_fr, o.sentbytes, o.did, o.ecu_tx, o.ecu_rx, o.risk
-             FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             JOIN ecu_names e ON o.ecu_name_id = e.id AND e.name LIKE ?1 ESCAPE '\\'
-             JOIN vehicles v ON o.vehicle_id = v.id AND v.name LIKE ?2 ESCAPE '\\'
-             WHERE o.op_type = 'write'
-             LIMIT 500",
-            )
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        let escaped_ecu = ecu_name.replace('%', "\\%").replace('_', "\\_");
-        let escaped_vehicle = vehicle.replace('%', "\\%").replace('_', "\\_");
-        let ecu_pat = format!("%{}%", escaped_ecu);
-        let veh_pat = format!("%{}%", escaped_vehicle);
-        let rows = stmt
-            .query_map(params![ecu_pat, veh_pat], |row| {
-                Ok(serde_json::json!({
-                    "id": row.get::<_, String>(0).unwrap_or_default(),
-                    "name": row.get::<_, String>(1).unwrap_or_default(),
-                    "name_fr": row.get::<_, String>(2).unwrap_or_default(),
-                    "sentbytes": row.get::<_, String>(3).unwrap_or_default(),
-                    "did": row.get::<_, String>(4).unwrap_or_default(),
-                    "ecu_tx": row.get::<_, String>(5).unwrap_or_default(),
-                    "ecu_rx": row.get::<_, String>(6).unwrap_or_default(),
-                    "risk": row.get::<_, String>(7).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    // ==================== VEHICLE PROFILES ====================
-
-    pub fn get_vehicle_profiles(&self) -> Result<Vec<String>, String> {
-        let mut stmt = self
-            .catalog
-            .prepare("SELECT DISTINCT profile_name FROM vehicle_profiles ORDER BY profile_name")
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        let rows = stmt
-            .query_map([], |row| row.get(0))
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    pub fn get_profile_ecus(&self, profile_name: &str) -> Result<Vec<serde_json::Value>, String> {
-        let mut stmt = self.catalog.prepare(
-            "SELECT ecu_name, ecu_name_fr, tx, rx FROM vehicle_profiles WHERE profile_name = ?1"
-        ).map_err(|e| format!("Query failed: {}", e))?;
-
-        let rows = stmt
-            .query_map(params![profile_name], |row| {
-                Ok(serde_json::json!({
-                    "name": row.get::<_, String>(0).unwrap_or_default(),
-                    "name_fr": row.get::<_, String>(1).unwrap_or_default(),
-                    "tx": row.get::<_, String>(2).unwrap_or_default(),
-                    "rx": row.get::<_, String>(3).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
-    }
-
-    // ==================== ECU CATALOG ====================
-
-    pub fn search_ecu_catalog(
-        &self,
-        query: &str,
-        limit: u32,
-    ) -> Result<Vec<serde_json::Value>, String> {
-        let mut stmt = self.catalog.prepare(
-            "SELECT filename, ecuname, address, group_name, protocol, projects
-             FROM ecu_catalog WHERE ecuname LIKE ?1 ESCAPE '\\' OR group_name LIKE ?1 ESCAPE '\\' LIMIT ?2"
-        ).map_err(|e| format!("Query failed: {}", e))?;
-
-        let escaped_query = query.replace('%', "\\%").replace('_', "\\_");
-        let pattern = format!("%{}%", escaped_query);
-        let rows = stmt
-            .query_map(params![pattern, limit], |row| {
-                Ok(serde_json::json!({
-                    "filename": row.get::<_, String>(0).unwrap_or_default(),
-                    "ecuname": row.get::<_, String>(1).unwrap_or_default(),
-                    "address": row.get::<_, String>(2).unwrap_or_default(),
-                    "group": row.get::<_, String>(3).unwrap_or_default(),
-                    "protocol": row.get::<_, String>(4).unwrap_or_default(),
-                    "projects": row.get::<_, String>(5).unwrap_or_default(),
-                }))
-            })
-            .map_err(|e| format!("Query failed: {}", e))?;
-
-        Ok(rows.filter_map(|r| r.ok()).collect())
     }
 
     // ==================== USER DATA ====================
@@ -484,92 +266,51 @@ impl Database {
         Ok(())
     }
 
-    /// VIN alone cannot reliably determine the exact vehicle model.
-    /// The make (from WMI) is sufficient for display — returns None always.
-    pub fn find_vehicle_model(&self, _make: &str) -> Option<String> {
-        None
-    }
-
-    pub fn get_did_info_batch(
+    /// Names of data identifiers (English, French) as known for this exact ECU:
+    /// the same identifier means something else on another one.
+    pub fn get_did_names(
         &self,
         dids: &[String],
+        ecu_tx: &str,
         vehicle: &str,
-    ) -> HashMap<String, (String, String, String)> {
+    ) -> Result<HashMap<String, DidNames>, String> {
         if dids.is_empty() || vehicle.is_empty() {
-            return HashMap::new();
+            return Ok(HashMap::new());
         }
-        let escaped_vehicle = vehicle.replace('%', "\\%").replace('_', "\\_");
-        let veh_pattern = format!("%{escaped_vehicle}%");
-        let placeholders = std::iter::repeat_n("?", dids.len())
-            .collect::<Vec<_>>()
-            .join(",");
+        let placeholders = vec!["?"; dids.len()].join(",");
         let sql = format!(
-            "SELECT o.did, n.name, o.name_fr, e.name
+            "SELECT o.did, MIN(n.name), MIN(o.name_fr)
              FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             LEFT JOIN ecu_names e ON o.ecu_name_id = e.id
+             JOIN names n ON o.name_id = n.id
              JOIN vehicles v ON o.vehicle_id = v.id AND v.name LIKE ? ESCAPE '\\'
-             WHERE o.service = '22' AND o.op_type = 'read' AND o.did IN ({placeholders})
-             GROUP BY o.did"
+             WHERE o.service = '22' AND o.op_type = 'read' AND o.ecu_tx = ?
+               AND o.did IN ({placeholders})
+             GROUP BY o.did
+             HAVING COUNT(DISTINCT n.name) = 1"
         );
-        let mut values = Vec::with_capacity(dids.len() + 1);
-        values.push(veh_pattern);
+        let mut values = vec![contains_pattern(vehicle), ecu_tx.to_string()];
         values.extend(dids.iter().cloned());
-        let mut statement = match self.catalog.prepare(&sql) {
-            Ok(statement) => statement,
-            Err(_) => return HashMap::new(),
-        };
-        statement
+        let mut statement = self
+            .catalog
+            .prepare(&sql)
+            .map_err(|e| format!("Query failed: {e}"))?;
+        let rows = statement
             .query_map(params_from_iter(values.iter()), |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    (
-                        row.get::<_, String>(1).unwrap_or_default(),
-                        row.get::<_, String>(2).unwrap_or_default(),
-                        row.get::<_, String>(3).unwrap_or_default(),
-                    ),
-                ))
+                let names = DidNames {
+                    en: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                    fr: row.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                };
+                Ok((row.get(0)?, names))
             })
-            .map(|rows| rows.filter_map(Result::ok).collect())
-            .unwrap_or_default()
-    }
-
-    /// Search for DTC-related info from the operations database
-    /// Looks for operations with service 19 (ReadDTCInformation) that might provide context
-    pub fn search_dtc_context(&self, vehicle: &str) -> Vec<(String, String, String)> {
-        if vehicle.is_empty() {
-            return Vec::new();
-        }
-        let escaped_vehicle = vehicle.replace('%', "\\%").replace('_', "\\_");
-        let veh_pattern = format!("%{}%", escaped_vehicle);
-        let mut stmt = match self.catalog.prepare(
-            "SELECT DISTINCT n.name, o.name_fr, e.name
-             FROM operations o
-             LEFT JOIN names n ON o.name_id = n.id
-             LEFT JOIN ecu_names e ON o.ecu_name_id = e.id
-             JOIN vehicles v ON o.vehicle_id = v.id AND v.name LIKE ?1 ESCAPE '\\'
-             WHERE o.service = '19'
-             LIMIT 50",
-        ) {
-            Ok(s) => s,
-            Err(_) => return Vec::new(),
-        };
-
-        stmt.query_map(params![veh_pattern], |row| {
-            Ok((
-                row.get::<_, String>(0).unwrap_or_default(),
-                row.get::<_, String>(1).unwrap_or_default(),
-                row.get::<_, String>(2).unwrap_or_default(),
-            ))
-        })
-        .map(|rows| rows.filter_map(|r| r.ok()).collect())
-        .unwrap_or_default()
+            .map_err(|e| format!("Query failed: {e}"))?;
+        rows.collect::<Result<_, _>>()
+            .map_err(|e| format!("Query failed: {e}"))
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::Database;
+    use super::{contains_pattern, Database};
     use std::path::Path;
 
     #[test]
@@ -601,5 +342,33 @@ mod tests {
 
         assert!(user_path.exists());
         std::fs::remove_dir_all(&test_dir).expect("remove isolated test database");
+    }
+
+    #[test]
+    fn identifier_names_come_from_the_same_ecu_only() {
+        let catalog_path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("data")
+            .join("bricarobd.db");
+        let test_dir = std::env::temp_dir().join(format!("bricarobd-did-{}", std::process::id()));
+        let database =
+            Database::open(&catalog_path, &test_dir.join("user.db")).expect("open databases");
+        let dids = ["2282".to_string()];
+
+        let body = database
+            .get_did_names(&dids, "752", "Peugeot")
+            .expect("query");
+        assert!(body["2282"].en.contains("Service Threshold"));
+        let engine = database
+            .get_did_names(&dids, "7E0", "Peugeot")
+            .expect("query");
+        assert!(engine.is_empty());
+
+        drop(database);
+        std::fs::remove_dir_all(&test_dir).expect("remove isolated test database");
+    }
+
+    #[test]
+    fn like_wildcards_are_matched_literally() {
+        assert_eq!(contains_pattern(r"a%b_c\d"), r"%a\%b\_c\\d%");
     }
 }

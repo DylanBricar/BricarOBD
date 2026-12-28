@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
 const CACHE_TTL_DAYS: u64 = 30;
 const CACHE_SCHEMA_VERSION: u32 = 2;
@@ -40,8 +41,25 @@ impl VinCache {
     }
 }
 
-/// Get data directory for the application (OS-specific)
+static DATA_DIR: OnceLock<PathBuf> = OnceLock::new();
+
+/// Mobile systems have no home folder: the app gives its private folder
+pub fn set_data_dir(path: PathBuf) {
+    let _ = DATA_DIR.set(path);
+}
+
+/// Get data directory for the application
 pub fn get_data_dir() -> Option<PathBuf> {
+    DATA_DIR.get().cloned().or_else(default_data_dir)
+}
+
+#[cfg(test)]
+fn default_data_dir() -> Option<PathBuf> {
+    Some(std::env::temp_dir().join("BricarOBD-tests"))
+}
+
+#[cfg(not(test))]
+fn default_data_dir() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     {
         let home = std::env::var("HOME").ok()?;
@@ -54,7 +72,7 @@ pub fn get_data_dir() -> Option<PathBuf> {
         Some(PathBuf::from(app_data).join("BricarOBD"))
     }
 
-    #[cfg(any(target_os = "linux", target_os = "android"))]
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     {
         let home = std::env::var("HOME").ok()?;
         Some(PathBuf::from(home).join(".config/BricarOBD"))

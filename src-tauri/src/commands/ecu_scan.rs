@@ -152,6 +152,14 @@ pub fn get_ecu_probes() -> Vec<EcuProbe> {
     ]
 }
 
+/// Name of the ECU that listens at `address`
+pub fn ecu_name_at(address: &str, lang: &str) -> Option<String> {
+    get_ecu_probes()
+        .iter()
+        .find(|probe| probe.tx_addr.eq_ignore_ascii_case(address))
+        .map(|probe| ecu_name(lang, probe.name_fr, probe.name_en))
+}
+
 /// Put manufacturer-specific ECUs near the front so the bounded scan does not
 /// expire on generic addresses before reaching the relevant controllers.
 pub fn ecu_probe_priority(manufacturer: &str, tx_addr: &str) -> u8 {
@@ -185,25 +193,9 @@ pub fn ecu_name(lang: &str, fr: &str, en: &str) -> String {
 
 /// Check if a response indicates the ECU is alive (not NO DATA, not empty, not error)
 pub fn is_valid_ecu_response(response: &str) -> bool {
-    if response.is_empty()
-        || response.contains("NO DATA")
-        || response.contains("ERROR")
-        || response.contains("UNABLE")
-        || response.contains('?')
-    {
-        return false;
-    }
-
-    response.lines().any(|line| {
-        let (_, bytes) = crate::obd::Elm327Connection::parse_hex_response_line(line);
-        let positive = bytes
-            .iter()
-            .position(|service| matches!(service, 0x7E | 0x62));
-        let negative = bytes
-            .windows(3)
-            .position(|window| window[0] == 0x7F && matches!(window[1], 0x3E | 0x22));
-        positive.is_some_and(|position| negative.is_none_or(|negative| position < negative))
-    })
+    [&[0x7E][..], &[0x62][..]]
+        .iter()
+        .any(|marker| !crate::obd::frames::assemble(response, marker).is_empty())
 }
 
 /// Probe whether an ECU is alive using 3-method discovery (header must already be set)

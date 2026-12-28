@@ -203,6 +203,7 @@ impl OBDTransport for WiFiTransport {
             .set_read_timeout(Some(Duration::from_millis(timeout_ms)));
 
         let result = match self.stream.read(buf) {
+            Ok(0) if !buf.is_empty() => Err("WiFi adapter closed the connection".to_string()),
             Ok(n) => Ok(n),
             Err(ref e) if e.kind() == std::io::ErrorKind::TimedOut => Ok(0),
             Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => Ok(0),
@@ -291,4 +292,23 @@ pub fn auto_connect_wifi(timeout_ms: u64) -> Result<WiFiTransport, String> {
     guard
         .take()
         .ok_or_else(|| "No WiFi ELM327 found at common addresses".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    #[test]
+    fn a_closed_wifi_link_is_an_error_and_silence_is_not() {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("local listener");
+        let port = listener.local_addr().expect("local address").port();
+        let mut transport = WiFiTransport::new("127.0.0.1", port, 1000).expect("connect");
+        let (peer, _) = listener.accept().expect("accept");
+        let mut buffer = [0u8; 8];
+
+        assert_eq!(transport.read_bytes(&mut buffer, 20), Ok(0));
+        drop(peer);
+        assert!(transport.read_bytes(&mut buffer, 500).is_err());
+    }
 }

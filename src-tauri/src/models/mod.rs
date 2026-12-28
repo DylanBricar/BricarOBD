@@ -333,8 +333,8 @@ mod tests {
             name: "Misfire Cylinder 1".to_string(),
             unit: "count".to_string(),
             test_value: 0.0,
-            min_limit: 0.0,
-            max_limit: 5.0,
+            min_limit: Some(0.0),
+            max_limit: Some(5.0),
             passed: true,
         };
         let json = serde_json::to_string(&result).unwrap();
@@ -401,8 +401,9 @@ pub struct Mode06Result {
     pub name: String,
     pub unit: String,
     pub test_value: f64,
-    pub min_limit: f64,
-    pub max_limit: f64,
+    /// Older protocols only send one of the two limits.
+    pub min_limit: Option<f64>,
+    pub max_limit: Option<f64>,
     pub passed: bool,
 }
 

@@ -8,20 +8,11 @@ use tauri::command;
 pub static DISCOVERED_PIDS: Mutex<Option<Vec<u8>>> = Mutex::new(None);
 pub static DISCOVERED_DIDS: Mutex<Option<Vec<(String, String)>>> = Mutex::new(None); // (hex_id, name)
 
-// Discovery progress tracking (current, total, phase)
-static DISCOVERY_PROGRESS: Mutex<(u32, u32, &'static str)> = Mutex::new((0, 0, ""));
-
 fn is_explicitly_unsupported(error: &str) -> bool {
     let error = error.to_ascii_lowercase();
     error.contains("not supported")
         || error.contains("negative response")
         || error.contains("no data")
-}
-
-/// Update discovery progress
-fn update_progress(current: u32, total: u32, phase: &'static str) {
-    let mut guard = DISCOVERY_PROGRESS.lock().unwrap_or_else(|e| e.into_inner());
-    *guard = (current, total, phase);
 }
 
 /// Discover all supported parameters for the connected vehicle (run ONCE after connection)
@@ -75,7 +66,6 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
         }
 
         // === Phase 1: Discover standard OBD-II PIDs via bitmap ===
-        update_progress(0, 100, "scanning_pids");
         let supported_pids: Vec<u8> = with_real_connection(|conn| {
             let mut pids = conn.supported_pids.clone();
             pids.extend_from_slice(&conn.supported_pids_ext);
@@ -126,7 +116,6 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
             let mut guard = DISCOVERED_PIDS.lock().unwrap_or_else(|e| e.into_inner());
             *guard = Some(standard_pids.clone());
         }
-        update_progress(50, 100, "scanning_dids");
 
         // === Phase 2: Discover manufacturer-specific DIDs ===
         let mut discovered_dids: Vec<(String, String)> = cached
@@ -208,14 +197,11 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
 
         dev_log::log_info("dashboard", &format!("Discovered {} manufacturer DIDs", discovered_dids.len()));
         let did_count = discovered_dids.len();
-        if discovery_complete {
-            update_progress(100, 100, "complete");
-        } else {
-            update_progress(90, 100, "partial");
-        }
 
-        // === Save to VIN cache: supportés + échoués ===
-        if !vin.is_empty() {
+        // === Save to VIN cache: supported + failed ===
+        // Nothing answers with the ignition off: do not remember that for 30 days.
+        let vehicle_answered = !standard_pids.is_empty() || !discovered_dids.is_empty();
+        if !vin.is_empty() && vehicle_answered {
             let mut cache = VinCache::new(vin.clone());
             cache.supported_pids = standard_pids.clone();
             cache.supported_dids = discovered_dids.clone();
@@ -245,19 +231,6 @@ pub async fn discover_vehicle_params(manufacturer: String, vin: String) -> serde
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::is_explicitly_unsupported;
-
-    #[test]
-    fn transient_transport_errors_are_not_permanently_cached() {
-        assert!(!is_explicitly_unsupported("Timeout waiting for ELM327"));
-        assert!(!is_explicitly_unsupported("Serial port disconnected"));
-        assert!(is_explicitly_unsupported("NO DATA"));
-        assert!(is_explicitly_unsupported("Negative response 7F 22 31"));
-    }
-}
-
 /// Reset discovered parameters (call from connection when clearing cache)
 /// Lock ordering: DISCOVERED_DIDS → DISCOVERED_PIDS (matches clear_pid_history to prevent deadlocks)
 pub fn reset_discovered_params_inner() {
@@ -270,14 +243,15 @@ pub fn reset_discovered_params_inner() {
     dev_log::log_info("dashboard", "Discovered parameters reset");
 }
 
-/// Get current discovery progress
-#[command]
-pub fn get_discovery_progress() -> serde_json::Value {
-    let guard = DISCOVERY_PROGRESS.lock().unwrap_or_else(|e| e.into_inner());
-    let (current, total, phase) = *guard;
-    serde_json::json!({
-        "current": current,
-        "total": total,
-        "phase": phase,
-    })
+#[cfg(test)]
+mod tests {
+    use super::is_explicitly_unsupported;
+
+    #[test]
+    fn transient_transport_errors_are_not_permanently_cached() {
+        assert!(!is_explicitly_unsupported("Timeout waiting for ELM327"));
+        assert!(!is_explicitly_unsupported("Serial port disconnected"));
+        assert!(is_explicitly_unsupported("NO DATA"));
+        assert!(is_explicitly_unsupported("Negative response 7F 22 31"));
+    }
 }

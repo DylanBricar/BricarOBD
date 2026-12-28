@@ -1,0 +1,10 @@
+{
+  "identifier": "dev-console",
+  "description": "Log viewer window: no update, restart or window creation",
+  "windows": [
+    "dev-console"
+  ],
+  "permissions": [
+    "core:default"
+  ]
+}

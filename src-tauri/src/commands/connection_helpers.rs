@@ -25,6 +25,13 @@ pub fn is_obd_cancelled() -> bool {
     OBD_CANCELLED.load(Ordering::SeqCst)
 }
 
+fn busy_error() -> String {
+    super::connection::err_msg(
+        "Une autre lecture est en cours. Réessayez dans un instant.",
+        "Another read is in progress. Try again in a moment.",
+    )
+}
+
 /// Guard to manage OBD busy state with RAII semantics
 pub struct OBDBusyGuard;
 
@@ -35,7 +42,7 @@ impl OBDBusyGuard {
             .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
             .is_err()
         {
-            return Err("OBD is busy with another operation".to_string());
+            return Err(busy_error());
         }
         Ok(OBDBusyGuard)
     }
@@ -60,7 +67,7 @@ impl OBDBusyGuard {
                     "connection",
                     &format!("OBD lock timeout after {} seconds", timeout_secs),
                 );
-                return Err(format!("OBD lock timeout after {} seconds", timeout_secs));
+                return Err(busy_error());
             }
 
             std::thread::sleep(std::time::Duration::from_millis(200));

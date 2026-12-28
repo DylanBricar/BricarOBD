@@ -8,7 +8,7 @@ use crate::obd::advanced_ops;
 use crate::obd::anomaly;
 use crate::obd::demo::DemoConnection;
 use crate::obd::dev_log;
-use crate::obd::ecu_profiles;
+use crate::obd::frames;
 use crate::obd::nrc;
 use crate::obd::safety::SafetyGuard;
 use tauri::command;
@@ -165,13 +165,14 @@ pub async fn read_did(ecu_address: String, did: String) -> Result<String, String
 
         match result {
             Ok(r) => {
-                if r.contains("NO DATA") {
+                let positive = !frames::assemble(&r, &[0x62]).is_empty();
+                if positive {
+                    Ok(r)
+                } else if frames::negative_response_code(&r, 0x22).is_some() {
+                    let reason = nrc::parse_negative_response(&r, &get_user_lang());
+                    Err(format!("DID {} error: {}", did, reason))
+                } else if r.contains("NO DATA") {
                     Err(format!("DID {} not supported by ECU {}", did, ecu_address))
-                } else if r.contains("7F") {
-                    // Parse negative response code
-                    let lang = get_user_lang();
-                    let nrc_msg = nrc::parse_negative_response(&r, &lang);
-                    Err(format!("DID {} error: {}", did, nrc_msg))
                 } else {
                     Ok(r)
                 }
@@ -253,62 +254,43 @@ fn decode_monitor_statuses(response: &[u8]) -> Vec<MonitorStatus> {
     monitors
 }
 
-/// Get OBD monitor statuses — Mode 01 PID 01, with retry and wake-up
+/// The four data bytes of Mode 01 PID 01, with one retry after a wake-up
+pub(crate) fn read_monitor_bytes() -> Result<Vec<u8>, String> {
+    let read = || match with_real_connection(|conn| conn.query_pid(0x01, 0x01)) {
+        Ok(bytes) if bytes.len() >= 4 => Ok(bytes),
+        Ok(bytes) => Err(format!("short answer: {bytes:02X?}")),
+        Err(error) => Err(error),
+    };
+    if let Ok(bytes) = read() {
+        return Ok(bytes);
+    }
+    dev_log::log_warn("ecu", "PID 01 failed, trying wake-up + retry...");
+    with_real_connection(|conn| {
+        conn.tester_present();
+        Ok(())
+    })?;
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    read().map_err(|error| {
+        dev_log::log_warn("ecu", &format!("PID 01 failed after retry: {error}"));
+        super::diagnostic::no_answer_error()
+    })
+}
+
+/// Get OBD monitor statuses — Mode 01 PID 01
 #[command]
-pub async fn get_monitors() -> Vec<MonitorStatus> {
+pub async fn get_monitors() -> Result<Vec<MonitorStatus>, String> {
     tokio::task::spawn_blocking(|| {
         if is_demo() {
             dev_log::log_debug("ecu", "Demo mode: returning simulated monitor statuses");
-            return DemoConnection::get_monitors();
+            return Ok(DemoConnection::get_monitors());
         }
-
         // Wait for any ongoing OBD operation (e.g. ECU scan) to finish before querying
-        let _guard = match OBDBusyGuard::acquire_with_wait(10) {
-            Ok(g) => g,
-            Err(error) => {
-                dev_log::log_warn("ecu", &format!("get_monitors postponed: {error}"));
-                return Vec::new();
-            }
-        };
-
-        dev_log::log_info(
-            "ecu",
-            "Real mode: reading Mode 01 PID 01 for monitor statuses",
-        );
-
-        // Ensure headers are reset to broadcast before querying monitors
-        let _ = with_real_connection(|conn| conn.reset_headers());
-
-        // Try up to 2 times — first attempt may fail if ECU is asleep
-        let response = match with_real_connection(|conn| conn.query_pid(0x01, 0x01)) {
-            Ok(bytes) if bytes.len() >= 4 => {
-                dev_log::log_rx("0101", &format!("{:02X?}", bytes));
-                bytes
-            }
-            _ => {
-                // Retry after wake-up
-                dev_log::log_warn("ecu", "PID 01 failed, trying wake-up + retry...");
-                let _ = with_real_connection(|conn| {
-                    conn.tester_present();
-                    Ok(())
-                });
-                // Small delay for ECU to wake up (acceptable in sync command running on thread pool)
-                std::thread::sleep(std::time::Duration::from_millis(300));
-
-                match with_real_connection(|conn| conn.query_pid(0x01, 0x01)) {
-                    Ok(bytes) if bytes.len() >= 4 => bytes,
-                    _ => {
-                        dev_log::log_warn("ecu", "Mode 01 PID 01 read failed after retry");
-                        return Vec::new();
-                    }
-                }
-            }
-        };
-
-        decode_monitor_statuses(&response)
+        let _guard = OBDBusyGuard::acquire_with_wait(10)?;
+        with_real_connection(|conn| conn.reset_headers())?;
+        Ok(decode_monitor_statuses(&read_monitor_bytes()?))
     })
     .await
-    .unwrap_or_default()
+    .map_err(|e| format!("Task error: {}", e))?
 }
 
 /// Execute a UDS command against an ECU: set header → tester_present → send → log_rx → reset headers
@@ -389,27 +371,6 @@ pub fn check_anomalies(pid_data: Vec<PidValue>) -> Vec<anomaly::Anomaly> {
     anomalies
 }
 
-#[command]
-pub fn get_generic_ecus() -> Vec<ecu_profiles::GenericEcu> {
-    dev_log::log_debug("ecu", "get_generic_ecus");
-    ecu_profiles::get_generic_ecus().to_vec()
-}
-
-#[command]
-pub fn get_manufacturer_dids(manufacturer: String) -> Vec<(String, String)> {
-    dev_log::log_debug(
-        "ecu",
-        &format!("get_manufacturer_dids: manufacturer='{}'", manufacturer),
-    );
-    ecu_profiles::get_dids_for_manufacturer(&manufacturer)
-}
-
-#[command]
-pub fn get_all_manufacturer_dids() -> std::collections::HashMap<String, Vec<(String, String)>> {
-    dev_log::log_debug("ecu", "get_all_manufacturer_dids");
-    ecu_profiles::get_all_manufacturer_dids()
-}
-
 #[cfg(test)]
 mod readiness_tests {
     use super::*;
@@ -450,17 +411,4 @@ mod readiness_tests {
             ]
         );
     }
-}
-
-#[command]
-pub fn get_advanced_categories() -> Vec<advanced_ops::Category> {
-    dev_log::log_debug("ecu", "get_advanced_categories");
-    advanced_ops::get_categories()
-}
-
-#[command]
-pub fn get_advanced_manufacturer_groups(
-) -> std::collections::HashMap<String, advanced_ops::ManufacturerGroup> {
-    dev_log::log_debug("ecu", "get_advanced_manufacturer_groups");
-    advanced_ops::get_manufacturer_groups()
 }

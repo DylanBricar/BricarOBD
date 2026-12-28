@@ -41,9 +41,10 @@ impl Elm327Connection {
         false
     }
 
-    /// Returns true if consecutive errors have exceeded the max threshold
-    pub fn is_fatally_errored(&self) -> bool {
-        self.consecutive_errors >= Self::MAX_CONSECUTIVE_ERRORS
+    /// The link broke, or the adapter stopped answering altogether.
+    /// A silent vehicle does not count: the adapter still answers `NO DATA`.
+    pub fn is_link_lost(&self) -> bool {
+        self.link_lost || self.consecutive_errors >= Self::MAX_CONSECUTIVE_ERRORS
     }
 
     /// Attempt to recover a broken connection (call when consecutive errors > 3)

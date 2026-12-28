@@ -2,6 +2,7 @@ pub mod catalog;
 pub mod connection;
 pub mod connection_ble;
 pub mod connection_helpers;
+mod connection_session;
 pub mod connection_wifi_vin;
 pub mod dashboard;
 pub mod dashboard_did;
@@ -13,7 +14,9 @@ pub mod dtc_clear;
 pub mod ecu;
 pub mod ecu_scan;
 pub mod mil;
-pub mod mode06_names;
+pub mod mode06;
+pub(crate) mod mode06_names;
+pub(crate) mod mode06_units;
 pub mod settings;
 pub mod vehicle_info;
 pub mod vin_parser;
@@ -24,10 +27,8 @@ pub const UDS_ECU_ADDRESSES: &[&str] = &[
 ];
 
 // Re-export discovery commands so they're available for tauri handler
-pub use dashboard_discovery::{discover_vehicle_params, get_discovery_progress};
+pub use dashboard_discovery::discover_vehicle_params;
 // Re-export connection helpers for convenience
 pub use connection_helpers::{is_obd_busy, is_private_ip, set_obd_busy, OBDBusyGuard};
 // Re-export WiFi/VIN commands for tauri handler
-pub use connection_wifi_vin::{
-    clear_vin_cache, connect_wifi, has_vin_cache, scan_wifi, set_manual_vin,
-};
+pub use connection_wifi_vin::{clear_vin_cache, connect_wifi, scan_wifi, set_manual_vin};

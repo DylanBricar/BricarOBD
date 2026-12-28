@@ -1,5 +1,5 @@
 use super::Elm327Connection;
-use crate::obd::dev_log;
+use crate::obd::{dev_log, frames};
 
 impl Elm327Connection {
     // ==================== SUPPORTED PID DISCOVERY ====================
@@ -18,7 +18,7 @@ impl Elm327Connection {
         // Check if PID 0x20 is supported (means 0x21-0x40 range available)
         if self.supported_pids.contains(&0x20) {
             if let Ok(response) = self.send_command("0120") {
-                let pids = Self::parse_pid_bitmap(&response, "41 20", 0x20);
+                let pids = Self::parse_pid_bitmap(&response, 0x20);
                 self.supported_pids.extend(pids);
             }
         }
@@ -26,7 +26,7 @@ impl Elm327Connection {
         // Check if PID 0x40 is supported (means 0x41-0x60 range available)
         if self.supported_pids.contains(&0x40) {
             if let Ok(response) = self.send_command("0140") {
-                let pids = Self::parse_pid_bitmap(&response, "41 40", 0x40);
+                let pids = Self::parse_pid_bitmap(&response, 0x40);
                 self.supported_pids.extend(pids);
             }
         }
@@ -38,7 +38,7 @@ impl Elm327Connection {
                 break;
             }
             if let Ok(response) = self.send_command(&format!("01{base:02X}")) {
-                let pids = Self::parse_pid_bitmap(&response, &format!("41 {base:02X}"), base);
+                let pids = Self::parse_pid_bitmap(&response, base);
                 self.supported_pids_ext.extend(pids);
             }
         }
@@ -60,56 +60,20 @@ impl Elm327Connection {
 
     /// Parse supported PIDs bitmask from any "41 XX" response
     pub(super) fn parse_supported_pids_from_response(&mut self, response: &str) {
-        let pids = Self::parse_pid_bitmap(response, "41 00", 0x00);
+        let pids = Self::parse_pid_bitmap(response, 0x00);
         if !pids.is_empty() {
             self.supported_pids = pids;
         }
     }
 
-    /// Parse a PID bitmap from response — handles spaced and unspaced hex
-    fn parse_pid_bitmap(response: &str, prefix: &str, base: u8) -> Vec<u8> {
+    /// Supported PIDs of every ECU that answered `01 <base>`
+    fn parse_pid_bitmap(response: &str, base: u8) -> Vec<u8> {
         let mut pids = Vec::new();
-
-        // Try with spaces first — iterate ALL matching lines for multi-ECU responses
-        let mut found_any = false;
-        let prefix_tokens: Vec<&str> = prefix.split_whitespace().collect();
-        for line in response.lines().filter(|line| line.contains(prefix)) {
-            let tokens: Vec<&str> = line.split_whitespace().collect();
-            let Some(position) = tokens.windows(prefix_tokens.len()).position(|window| {
-                window
-                    .iter()
-                    .zip(&prefix_tokens)
-                    .all(|(left, right)| left.eq_ignore_ascii_case(right))
-            }) else {
-                continue;
-            };
-            let bytes: Vec<u8> = tokens[position + prefix_tokens.len()..]
-                .iter()
-                .take(4)
-                .filter_map(|s| u8::from_str_radix(s, 16).ok())
-                .collect();
-            Self::decode_bitmap(&bytes, base, &mut pids);
-            found_any = true;
-        }
-
-        if !found_any {
-            // Try without spaces
-            let no_space = prefix.replace(" ", "");
-            let clean = response.replace(" ", "");
-            if let Some(start) = clean.find(&no_space) {
-                let data_start = start + no_space.len();
-                if data_start + 8 <= clean.len() {
-                    let bytes: Vec<u8> = (0..8)
-                        .step_by(2)
-                        .filter_map(|i| {
-                            u8::from_str_radix(&clean[data_start + i..data_start + i + 2], 16).ok()
-                        })
-                        .collect();
-                    Self::decode_bitmap(&bytes, base, &mut pids);
-                }
+        for message in frames::assemble(response, &[0x41, base]) {
+            if let Some(bitmap) = message.payload.get(2..6) {
+                Self::decode_bitmap(bitmap, base, &mut pids);
             }
         }
-
         pids.sort();
         pids.dedup();
         pids
@@ -202,8 +166,21 @@ mod tests {
 
     #[test]
     fn test_pid_bitmap_parsing_with_can_header() {
-        let pids = Elm327Connection::parse_pid_bitmap("7E8 06 41 00 80 00 00 00", "41 00", 0x00);
+        let pids = Elm327Connection::parse_pid_bitmap("7E8 06 41 00 80 00 00 00", 0x00);
         assert_eq!(pids, vec![0x01]);
+    }
+
+    #[test]
+    fn bitmap_merges_ecus_and_ignores_corrupted_answers() {
+        assert_eq!(
+            Elm327Connection::parse_pid_bitmap(
+                "7E8064100800000 00\n7E8 06 41 00 40 00 00 00\n7E906410020000000",
+                0x00
+            ),
+            vec![0x02, 0x03]
+        );
+        assert!(Elm327Connection::parse_pid_bitmap("4100é8000000", 0x00).is_empty());
+        assert!(Elm327Connection::parse_pid_bitmap("41 00 80", 0x00).is_empty());
     }
 
     #[test]

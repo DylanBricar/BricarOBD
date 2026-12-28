@@ -1,60 +1,58 @@
 use crate::commands::connection::{is_demo, with_real_connection};
-use crate::commands::OBDBusyGuard;
+use crate::commands::{ecu_scan, OBDBusyGuard};
 use crate::models::{DtcCode, DtcStatus};
 use crate::obd::demo::DemoConnection;
 use crate::obd::dev_log;
-use crate::obd::dtc;
+use crate::obd::{dtc, frames};
 use tauri::command;
 
-/// Read all DTCs — Mode 03 (active), Mode 07 (pending), Mode 0A (permanent) + UDS 0x19
-#[command]
-pub async fn read_all_dtcs(lang: Option<String>) -> Vec<DtcCode> {
-    tokio::task::spawn_blocking(move || {
-        let _guard = match OBDBusyGuard::try_acquire() {
-            Ok(g) => g,
-            Err(e) => {
-                dev_log::log_warn("dtc", &format!("DTC scan blocked: {}", e));
-                return Vec::new();
-            }
-        };
+/// Codes of one Mode 03/07/0A read. `complete` is false when a frame was lost.
+pub(super) struct DtcModeRead {
+    pub dtcs: Vec<DtcCode>,
+    pub complete: bool,
+}
 
+/// Read all DTCs — Mode 03 (active), Mode 07 (pending), Mode 0A (permanent) + UDS 0x19
+///
+/// An empty list means that the vehicle answered and reported no code. When
+/// nothing could be read, this is an error: "no fault" must never be a guess.
+#[command]
+pub async fn read_all_dtcs(lang: Option<String>) -> Result<Vec<DtcCode>, String> {
+    tokio::task::spawn_blocking(move || {
         let lang = lang.as_deref().unwrap_or("en");
         if is_demo() {
             dev_log::log_info("dtc", "Demo mode: returning simulated DTCs");
-            return DemoConnection::get_dtcs(lang);
+            return Ok(DemoConnection::get_dtcs(lang));
         }
+
+        let _guard = OBDBusyGuard::acquire_with_wait(10)?;
 
         dev_log::log_info("dtc", "Real mode: starting DTC scan");
 
         let mut all_dtcs: Vec<DtcCode> = Vec::new();
+        let mut confirmed_codes_read = false;
 
         // ====== OBD-II Standard Modes ======
-
-        // Mode 03 — Confirmed/Active DTCs (with retry)
-        match read_dtc_mode_with_retry("03", DtcStatus::Active, "OBD Mode 03", lang) {
-            Ok(dtcs) => {
-                dev_log::log_info("dtc", &format!("Mode 03 (Active): {} DTCs", dtcs.len()));
-                all_dtcs.extend(dtcs);
+        // Mode 0A does not exist on every vehicle, Mode 07 on older ones.
+        for (mode, status) in [
+            ("03", DtcStatus::Active),
+            ("07", DtcStatus::Pending),
+            ("0A", DtcStatus::Permanent),
+        ] {
+            match read_dtc_mode_with_retry(mode, status.clone(), &format!("OBD Mode {mode}"), lang)
+            {
+                Ok(read) => {
+                    dev_log::log_info(
+                        "dtc",
+                        &format!("Mode {mode} ({status:?}): {} DTCs", read.dtcs.len()),
+                    );
+                    if status == DtcStatus::Active {
+                        confirmed_codes_read = read.complete;
+                    }
+                    all_dtcs.extend(read.dtcs);
+                }
+                Err(e) => dev_log::log_warn("dtc", &format!("Mode {mode} failed: {e}")),
             }
-            Err(e) => dev_log::log_warn("dtc", &format!("Mode 03 failed: {}", e)),
-        }
-
-        // Mode 07 — Pending DTCs
-        match read_dtc_mode_with_retry("07", DtcStatus::Pending, "OBD Mode 07", lang) {
-            Ok(dtcs) => {
-                dev_log::log_info("dtc", &format!("Mode 07 (Pending): {} DTCs", dtcs.len()));
-                all_dtcs.extend(dtcs);
-            }
-            Err(e) => dev_log::log_warn("dtc", &format!("Mode 07 failed: {}", e)),
-        }
-
-        // Mode 0A — Permanent DTCs (not all vehicles support this)
-        match read_dtc_mode_with_retry("0A", DtcStatus::Permanent, "OBD Mode 0A", lang) {
-            Ok(dtcs) => {
-                dev_log::log_info("dtc", &format!("Mode 0A (Permanent): {} DTCs", dtcs.len()));
-                all_dtcs.extend(dtcs);
-            }
-            Err(e) => dev_log::log_debug("dtc", &format!("Mode 0A not supported: {}", e)),
         }
 
         // ====== UDS 0x19 — Read DTC by Status Mask ======
@@ -74,15 +72,17 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Vec<DtcCode> {
             if let Ok(response) =
                 with_real_connection(|conn| conn.send_command_timeout("1902FF", timeout_ms))
             {
-                if response.contains("59 02") || response.contains("5902") {
-                    let uds_dtcs = parse_uds_dtc_response(&response, addr, lang);
-                    if !uds_dtcs.is_empty() {
-                        dev_log::log_info(
-                            "dtc",
-                            &format!("UDS 0x19 at {}: {} DTCs", addr, uds_dtcs.len()),
-                        );
-                        all_dtcs.extend(uds_dtcs);
-                    }
+                if is_uds_dtc_list_complete(&response, 0x02) {
+                    confirmed_codes_read = true;
+                }
+                let uds_dtcs =
+                    dtc::parse_uds_dtc_response(&response, 0x02, &format!("UDS 0x19 ({addr})"), lang);
+                if !uds_dtcs.is_empty() {
+                    dev_log::log_info(
+                        "dtc",
+                        &format!("UDS 0x19 at {}: {} DTCs", addr, uds_dtcs.len()),
+                    );
+                    all_dtcs.extend(uds_dtcs);
                 }
             }
 
@@ -90,24 +90,24 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Vec<DtcCode> {
             if let Ok(response) =
                 with_real_connection(|conn| conn.send_command_timeout("190FFF", timeout_ms))
             {
-                if response.contains("59 0F") || response.contains("590F") {
-                    let mirror_dtcs = parse_uds_dtc_response(&response, addr, lang);
-                    if !mirror_dtcs.is_empty() {
-                        dev_log::log_info(
-                            "dtc",
-                            &format!("UDS 0x19 0F at {}: {} mirror DTCs", addr, mirror_dtcs.len()),
-                        );
-                        for mut d in mirror_dtcs {
-                            d.status = DtcStatus::Pending;
-                            d.source = format!("UDS 0x19 0F ({})", addr);
-                            all_dtcs.push(d);
-                        }
-                    }
-                }
+                let source = format!("UDS 0x19 0F ({addr})");
+                let mirror_dtcs = dtc::parse_uds_dtc_response(&response, 0x0F, &source, lang);
+                all_dtcs.extend(mirror_dtcs.into_iter().map(|dtc| DtcCode {
+                    status: DtcStatus::Pending,
+                    ..dtc
+                }));
             }
         }
 
         let _ = with_real_connection(|conn| conn.reset_headers());
+
+        if all_dtcs.is_empty() && !confirmed_codes_read {
+            dev_log::log_error("dtc", "No DTC mode could be read");
+            return Err(crate::commands::connection::err_msg(
+                "Lecture des codes impossible : le véhicule n'a pas répondu. Vérifiez que le contact est mis et l'adaptateur bien branché, puis réessayez.",
+                "Could not read the codes: the vehicle did not answer. Check that the ignition is on and the adapter is plugged in, then try again.",
+            ));
+        }
 
         // ====== Deduplicate ======
         // First pass: remove exact duplicates (same code + status)
@@ -150,17 +150,12 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Vec<DtcCode> {
 
         // ====== Enrich DTCs with ECU context ======
         for dtc in &mut all_dtcs {
-            if dtc.ecu_context.is_none() {
-                dtc.ecu_context = match dtc.source.as_str() {
-                    s if s.contains("7E0") => Some("Engine (ECM)".to_string()),
-                    s if s.contains("7E1") => Some("Transmission (TCM)".to_string()),
-                    s if s.contains("7E2") => Some("ABS / ESP".to_string()),
-                    s if s.contains("7E3") => Some("Airbag (SRS)".to_string()),
-                    s if s.contains("7E4") => Some("Climate / HVAC".to_string()),
-                    s if s.contains("75D") => Some("BSI / BCM".to_string()),
-                    _ => None,
-                };
-            }
+            dtc.ecu_context = dtc
+                .ecu_context
+                .as_deref()
+                .and_then(request_address)
+                .or_else(|| uds_source_address(&dtc.source))
+                .and_then(|address| ecu_scan::ecu_name_at(&address, lang));
         }
 
         dev_log::log_info(
@@ -168,149 +163,136 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Vec<DtcCode> {
             &format!("DTC scan complete: {} unique DTCs found", all_dtcs.len()),
         );
         tracing::info!("Read {} DTCs from vehicle", all_dtcs.len());
-        all_dtcs
+        Ok(all_dtcs)
     })
     .await
-    .unwrap_or_default()
+    .map_err(|e| format!("Task error: {}", e))?
+}
+
+/// `7E8` (answer) → `7E0` (request), the pairing ISO 15765-4 sets for 11-bit identifiers
+fn request_address(response_header: &str) -> Option<String> {
+    let identifier = u16::from_str_radix(response_header, 16).ok()?;
+    (0x7E8..=0x7EF)
+        .contains(&identifier)
+        .then(|| format!("{:03X}", identifier - 8))
+}
+
+/// `UDS 0x19 (7E0)` → `7E0`
+fn uds_source_address(source: &str) -> Option<String> {
+    let (_, address) = source.split_once('(')?;
+    Some(address.trim_end_matches(')').to_string())
+}
+
+fn is_uds_dtc_list_complete(response: &str, sub_function: u8) -> bool {
+    let messages = frames::assemble(response, &[0x59, sub_function]);
+    !messages.is_empty()
+        && !frames::is_truncated(response)
+        && messages.iter().all(|message| message.complete)
 }
 
 /// Read DTCs from a specific OBD mode with retry logic
-fn read_dtc_mode_with_retry(
+pub(super) fn read_dtc_mode_with_retry(
     mode: &str,
     status: DtcStatus,
     source: &str,
     lang: &str,
-) -> Result<Vec<DtcCode>, String> {
+) -> Result<DtcModeRead, String> {
+    let mut last_result = Err(format!("Mode {mode} was not sent"));
     for attempt in 0..2 {
-        let response = match with_real_connection(|conn| conn.send_command_timeout(mode, 5000)) {
-            Ok(r) => r,
-            Err(e) => {
-                if attempt == 0 {
-                    dev_log::log_debug(
-                        "dtc",
-                        &format!("Mode {} attempt 1 failed: {}, retrying...", mode, e),
-                    );
-                    let _ = with_real_connection(|conn| {
-                        conn.tester_present();
-                        Ok(())
-                    });
-                    std::thread::sleep(std::time::Duration::from_millis(200));
-                    continue;
-                }
-                return Err(e);
-            }
-        };
-
-        if response.contains("NO DATA") || response.is_empty() {
-            return Ok(Vec::new());
-        }
-
-        let dtcs = dtc::parse_dtc_response(&response, status.clone(), source, lang);
-        return Ok(dtcs);
-    }
-    Err(format!("Mode {} failed after 2 attempts", mode))
-}
-
-/// Parse UDS 0x19 response into DTCs
-fn parse_uds_dtc_response(response: &str, ecu_addr: &str, lang: &str) -> Vec<DtcCode> {
-    let mut dtcs = Vec::new();
-
-    let bytes: Vec<u8> = response
-        .replace("\n", " ")
-        .split_whitespace()
-        .filter_map(|s| u8::from_str_radix(s, 16).ok())
-        .collect();
-
-    let data_start = if bytes.len() > 3 && bytes[0] == 0x59 {
-        3
-    } else if let Some(pos) = bytes
-        .windows(2)
-        .position(|w| w[0] == 0x59 && (w[1] == 0x02 || w[1] == 0x0F))
-    {
-        pos + 3
-    } else {
-        return dtcs;
-    };
-
-    if data_start >= bytes.len() {
-        return dtcs;
-    }
-
-    for chunk in bytes[data_start..].chunks(4) {
-        if chunk.len() >= 3 {
-            let code = dtc::decode_dtc_bytes(chunk[0], chunk[1]);
-
-            let full_code = if chunk.len() >= 3 && chunk[2] != 0x00 {
-                format!("{}-{:02X}", code, chunk[2])
-            } else {
-                code.clone()
-            };
-
-            let description = dtc::get_dtc_description(&code, lang);
-            let repair_tips = dtc::get_dtc_repair_tips(&code, lang);
-            let (causes, quick_check, difficulty) = dtc::get_dtc_repair_data(&code, lang);
-
-            let status = if chunk.len() >= 4 {
-                let status_byte = chunk[3];
-                if status_byte & 0x01 != 0 {
-                    DtcStatus::Active
-                } else if status_byte & 0x04 != 0 {
-                    DtcStatus::Pending
-                } else if status_byte & 0x08 != 0 {
-                    DtcStatus::Active
-                } else {
-                    DtcStatus::Pending
-                }
-            } else {
-                DtcStatus::Active
-            };
-
-            dtcs.push(DtcCode {
-                code: if full_code.ends_with("-00") {
-                    code
-                } else {
-                    full_code
-                },
-                description,
-                status,
-                source: format!("UDS 0x19 ({})", ecu_addr),
-                repair_tips,
-                causes,
-                quick_check,
-                difficulty,
-                ecu_context: None,
+        if attempt > 0 {
+            let _ = with_real_connection(|conn| {
+                conn.tester_present();
+                Ok(())
             });
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+        last_result = with_real_connection(|conn| {
+            let response = conn.send_command_timeout(mode, 5000)?;
+            let on_can = matches!(conn.protocol_num.as_str(), "6" | "7" | "8" | "9");
+            interpret_dtc_mode(&response, on_can, status.clone(), source, lang)
+        });
+        match &last_result {
+            Ok(read) if read.complete => break,
+            Ok(_) => dev_log::log_warn("dtc", &format!("Mode {mode}: incomplete answer")),
+            Err(e) => dev_log::log_debug("dtc", &format!("Mode {mode}: {e}")),
+        }
+    }
+    last_result
+}
+
+/// Tell "no code" apart from "no answer"
+fn interpret_dtc_mode(
+    response: &str,
+    on_can: bool,
+    status: DtcStatus,
+    source: &str,
+    lang: &str,
+) -> Result<DtcModeRead, String> {
+    let messages = frames::assemble(response, &[dtc::dtc_response_service(&status)]);
+    if messages.is_empty() {
+        // A CAN engine controller always answers Mode 03, even without a code.
+        // Older protocols are allowed to stay silent when there is none.
+        let silence_means_no_code = response.contains("NO DATA") && !on_can;
+        return if silence_means_no_code {
+            Ok(DtcModeRead {
+                dtcs: Vec::new(),
+                complete: true,
+            })
+        } else {
+            Err(format!("no usable answer: {response:?}"))
+        };
+    }
+    Ok(DtcModeRead {
+        dtcs: dtc::parse_dtc_response(response, status, source, lang),
+        complete: !frames::is_truncated(response)
+            && messages.iter().all(|message| message.complete),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn interpret(response: &str, on_can: bool) -> Result<DtcModeRead, String> {
+        interpret_dtc_mode(response, on_can, DtcStatus::Active, "OBD Mode 03", "en")
+    }
+
+    #[test]
+    fn a_silent_or_unreadable_vehicle_is_not_a_vehicle_without_faults() {
+        assert!(interpret("NO DATA", true).is_err());
+        assert!(interpret("", true).is_err());
+        assert!(interpret("", false).is_err());
+        assert!(interpret("7E8 03 7F 03 11", true).is_err());
+    }
+
+    #[test]
+    fn an_answer_without_code_is_a_complete_read() {
+        for (response, on_can) in [
+            ("43 00", true),
+            ("43 00 00 00 00 00 00", false),
+            ("NO DATA", false),
+        ] {
+            let read = interpret(response, on_can).expect("readable answer");
+            assert!(read.dtcs.is_empty() && read.complete, "{response}");
         }
     }
 
-    dtcs
-}
+    #[test]
+    fn a_lost_frame_keeps_the_codes_but_is_reported_as_incomplete() {
+        let read = interpret("7E8 10 0A 43 04 01 23 04 56", true).expect("first frame");
+        assert_eq!(read.dtcs.len(), 2);
+        assert!(!read.complete);
+        assert!(!interpret("43 01 01 23\n<TIMEOUT", true).unwrap().complete);
+    }
 
-/// Export DTCs to JSON or text
-#[command]
-pub fn export_dtcs(dtcs: Vec<DtcCode>, format: String) -> Result<String, String> {
-    dev_log::log_info(
-        "dtc",
-        &format!("Exporting {} DTCs as {}", dtcs.len(), format),
-    );
-    match format.as_str() {
-        "json" => serde_json::to_string_pretty(&dtcs).map_err(|e| format!("Export failed: {}", e)),
-        "text" => Ok(dtcs
-            .iter()
-            .map(|d| {
-                format!(
-                    "{} - {} [{}] ({:?})",
-                    d.code, d.description, d.source, d.status
-                )
-            })
-            .collect::<Vec<_>>()
-            .join("\n")),
-        _ => {
-            dev_log::log_warn("dtc", &format!("Unsupported export format: {}", format));
-            Err(crate::commands::connection::err_msg(
-                "Format non supporté",
-                "Unsupported format",
-            ))
-        }
+    #[test]
+    fn ecu_addresses_come_from_the_answer_or_the_source() {
+        assert_eq!(request_address("7E9").as_deref(), Some("7E1"));
+        assert_eq!(request_address("18DAF110"), None);
+        assert_eq!(
+            uds_source_address("UDS 0x19 0F (75D)").as_deref(),
+            Some("75D")
+        );
+        assert_eq!(uds_source_address("OBD Mode 03"), None);
     }
 }

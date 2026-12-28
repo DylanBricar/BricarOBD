@@ -56,6 +56,8 @@ pub struct Elm327Connection {
     pub(super) headers_on: bool,     // Track ATH state
     pub(super) last_command_time: std::time::Instant,
     pub(super) consecutive_errors: u32, // Track errors for adaptive recovery
+    pub(super) link_lost: bool,         // The transport reported a broken link
+    pub(super) needs_drain: bool,       // A late answer may still arrive
 }
 
 impl Default for Elm327Connection {
@@ -81,6 +83,8 @@ impl Elm327Connection {
             headers_on: false,
             last_command_time: std::time::Instant::now(),
             consecutive_errors: 0,
+            link_lost: false,
+            needs_drain: false,
         }
     }
 
@@ -393,6 +397,7 @@ impl Elm327Connection {
 
     /// Read battery voltage from adapter (ATRV)
     fn read_voltage(&mut self) {
+        self.voltage = None;
         if let Ok(response) = self.send_command("ATRV") {
             // Response like "12.6V" or "14.1V"
             let cleaned: String = response
@@ -437,6 +442,11 @@ impl Elm327Connection {
         self.voltage = None;
         self.vin.clear();
         self.consecutive_errors = 0;
+        self.link_lost = false;
+        self.needs_drain = false;
+        self.headers_on = false;
+        self.chip_type = ChipType::Unknown;
+        self.is_clone = false;
         info!("Disconnected");
     }
 

@@ -1,3 +1,5 @@
+use crate::obd::frames;
+
 /// Helper to get bilingual NRC description
 pub(crate) fn nrc_description(lang: &str, fr: &str, en: &str) -> String {
     if lang == "fr" {
@@ -9,13 +11,11 @@ pub(crate) fn nrc_description(lang: &str, fr: &str, en: &str) -> String {
 
 /// Parse UDS negative response code into human-readable string
 pub fn parse_negative_response(response: &str, lang: &str) -> String {
-    let bytes: Vec<u8> = response
-        .split_whitespace()
-        .filter_map(|s| u8::from_str_radix(s, 16).ok())
-        .collect();
+    let code = frames::assemble(response, &[0x7F])
+        .iter()
+        .find_map(|message| message.payload.get(2).copied());
 
-    if bytes.len() >= 3 && bytes[0] == 0x7F {
-        let nrc = bytes[2];
+    if let Some(nrc) = code {
         match nrc {
             0x10 => nrc_description(lang, "Rejet général", "General reject"),
             0x11 => nrc_description(lang, "Service non supporté", "Service not supported"),
@@ -104,6 +104,14 @@ pub fn parse_negative_response(response: &str, lang: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn code_is_found_behind_a_can_header() {
+        assert_eq!(
+            parse_negative_response("7E8 03 7F 22 33", "en"),
+            "Security access denied"
+        );
+    }
 
     #[test]
     fn test_parse_nrc_general_reject_en() {

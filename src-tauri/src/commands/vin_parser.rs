@@ -1,5 +1,14 @@
 use crate::obd::dev_log;
 
+/// Rebuilt CAN message: "49 02", number of items, then the VIN
+pub(crate) fn parse_vin_frames(response: &str) -> Vec<u8> {
+    crate::obd::frames::assemble(response, &[0x49, 0x02])
+        .into_iter()
+        .find(|message| message.multi_frame && message.complete)
+        .and_then(|message| message.payload.get(3..).map(<[u8]>::to_vec))
+        .unwrap_or_default()
+}
+
 /// Strategy 1: Standard multi-frame "49 02 XX <data>"
 pub(crate) fn parse_vin_multiframe(response: &str) -> Vec<u8> {
     let mut bytes: Vec<u8> = Vec::new();
@@ -147,10 +156,15 @@ pub(crate) fn validate_vin(bytes: Vec<u8>) -> String {
 
 /// Parse VIN from Mode 09 response (multi-frame compatible, handles many adapter formats)
 pub(crate) fn parse_vin_response(response: &str) -> String {
-    if response.is_empty() || response.contains("NO DATA") || response.contains("ERROR") {
+    if response.is_empty()
+        || !response.is_ascii()
+        || response.contains("NO DATA")
+        || response.contains("ERROR")
+    {
         return String::new();
     }
     let strategies: &[fn(&str) -> Vec<u8>] = &[
+        parse_vin_frames,
         parse_vin_multiframe,
         parse_vin_singleline,
         parse_vin_nospace,
@@ -227,6 +241,22 @@ pub(crate) fn is_valid_vin(vin: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn vin_is_rebuilt_from_every_can_layout() {
+        for response in [
+            "7E8 10 14 49 02 01 56 46 33\n7E8 21 4C 43 42 48 5A 36 4A\n7E8 22 53 30 30 30 30 30 30",
+            "7E81014490201564633\n7E8214C4342485A364A\n7E82253303030303030",
+            "014\n0: 49 02 01 56 46 33\n1: 4C 43 42 48 5A 36 4A\n2: 53 30 30 30 30 30 30",
+        ] {
+            assert_eq!(
+                parse_vin_response(response),
+                "VF3LCBHZ6JS000000",
+                "{response}"
+            );
+        }
+        assert_eq!(parse_vin_response("4902é1564633"), "");
+    }
 
     #[test]
     fn test_parse_vin_multiframe() {
