@@ -1,20 +1,20 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import type { DtcCode, ReadState } from "@/stores/vehicle";
+import type { DtcCode, DtcHistoryEntry, ReadState } from "@/stores/vehicle";
 import DTC from "./DTC";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 
 const code: DtcCode = { code: "P0420", description: "Catalyst", status: "active", source: "OBD Mode 03" };
-const show = (dtcRead: ReadState, dtcs: DtcCode[] = []) => {
+const show = (dtcRead: ReadState, dtcs: DtcCode[] = [], dtcHistory: DtcHistoryEntry[] = []) => {
   const actions = { isReading: false, isClearing: false, readAll: vi.fn(), clearAll: vi.fn() };
   const unread: ReadState = { status: "unread" };
   render(
     <DTC
       vehicle={{
-        dtcs, dtcRead, dtcHistory: [],
+        dtcs, dtcRead, dtcHistory,
         mode06Results: [], mode06Read: unread, isLoadingMode06: false, loadMode06Results: vi.fn(),
         freezeFrame: [], freezeFrameRead: unread, isLoadingFreezeFrame: false, loadFreezeFrame: vi.fn(),
       }}
@@ -46,6 +46,16 @@ describe("DTC page", () => {
     expect(actions.clearAll).not.toHaveBeenCalled();
     fireEvent.click(screen.getAllByText("dtc.clearAll")[1]);
     expect(actions.clearAll).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the codes of an unknown vehicle apart, even when the current vehicle has the same", () => {
+    show({ status: "done" }, [code], [{ ...code, seenAt: 1 }, { ...code, code: "P0171", vin: "V", seenAt: 2 }]);
+    const own = screen.getByRole("region", { name: /dtc\.historyTitle/ });
+    const unknown = screen.getByRole("region", { name: /dtc\.historyUnknownVehicle/ });
+    expect(within(own).getByText("P0171")).toBeInTheDocument();
+    expect(within(own).queryByText("P0420")).not.toBeInTheDocument();
+    expect(within(unknown).getByText("P0420")).toBeInTheDocument();
+    expect(within(unknown).queryByText("P0171")).not.toBeInTheDocument();
   });
 
   it("opens the search in the system browser", () => {

@@ -7,6 +7,7 @@ import type { VehicleInfo } from "@/stores/connection";
 import type { useDtcActions } from "@/hooks/useDtcActions";
 import { cn } from "@/lib/utils";
 import { historyKey } from "@/lib/dtcKeys";
+import { isUnknownVehicle } from "@/stores/dtcHistory";
 import { dtcSearchUrl, type SearchPlatform } from "@/lib/webSearch";
 import { useToast } from "@/hooks/useToast";
 import { useCsvExport } from "@/hooks/useCsvExport";
@@ -61,13 +62,13 @@ export default function DTC({ vehicle, vehicleInfo, actions }: DTCProps) {
     return {
       filteredDtcs: dtcs.filter((dtc) => matches(dtc) && (statusFilter === "all" || dtc.status === statusFilter)),
       filteredHistory: dtcHistory
-        .filter((entry) => !current.has(entry.code) && matches(entry))
+        .filter((entry) => (isUnknownVehicle(entry) || !current.has(entry.code)) && matches(entry))
         .sort((a, b) => b.seenAt - a.seenAt),
     };
   }, [dtcs, dtcHistory, searchQuery, statusFilter]);
 
   const selectedData = filteredDtcs.find((dtc) => dtc.code === selected)
-    ?? filteredHistory.find((entry) => historyKey(entry.code) === selected)
+    ?? filteredHistory.find((entry) => historyKey(entry) === selected)
     ?? null;
 
   const reads = {
@@ -82,7 +83,8 @@ export default function DTC({ vehicle, vehicleInfo, actions }: DTCProps) {
     [t("dtc.csvCode"), t("dtc.csvDescription"), t("dtc.csvStatus"), t("dtc.csvSource"), t("dtc.csvSeen")],
     ...dtcs.map((dtc) => [dtc.code, dtc.description, t(`dtc.${dtc.status}`), dtc.source, t("dtc.csvCurrent")]),
     ...filteredHistory.map((entry) => [
-      entry.code, entry.description, t("dtc.history"), entry.source, new Date(entry.seenAt).toISOString(),
+      entry.code, entry.description,
+      t(isUnknownVehicle(entry) ? "dtc.historyUnknownVehicle" : "dtc.history"), entry.source, new Date(entry.seenAt).toISOString(),
     ]),
   ]);
 

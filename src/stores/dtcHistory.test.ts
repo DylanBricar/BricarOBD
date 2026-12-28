@@ -18,9 +18,17 @@ describe("DTC history", () => {
     localStorage.setItem("bricarobd_dtc_history", JSON.stringify([{ ...code("P0171"), seenAt: 0 }]));
     recordDtcs([code("P0420")], "VIN-A", 1);
     recordDtcs([code("P0420")], "VIN-A", 9);
-    expect(loadDtcHistory("VIN-A")).toHaveLength(1);
-    expect(loadDtcHistory("VIN-A")[0].seenAt).toBe(1);
+    expect(loadDtcHistory("VIN-A").filter((entry) => entry.vin).map((entry) => entry.seenAt)).toEqual([1]);
     expect(JSON.parse(localStorage.getItem("bricarobd_dtc_history") ?? "[]")).toHaveLength(2);
+  });
+
+  it("returns the codes of earlier versions without giving them to the current vehicle", () => {
+    localStorage.setItem("bricarobd_dtc_history", JSON.stringify([{ ...code("P0171"), seenAt: 0 }]));
+    const recorded = recordDtcs([code("P0171")], "VIN-A", 1);
+    expect(recorded.map((entry) => entry.vin)).toEqual([undefined, "VIN-A"]);
+    for (const vin of ["VIN-B", ""]) {
+      expect(loadDtcHistory(vin).map((entry) => [entry.code, entry.vin])).toEqual([["P0171", undefined]]);
+    }
   });
 
   it("survives damaged storage", () => {

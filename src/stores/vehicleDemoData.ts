@@ -39,6 +39,9 @@ export function buildDemoDtcs(t: (key: string) => string): DtcCode[] {
 const DAY_MS = 86_400_000;
 
 /** Codes "seen earlier" on the simulated vehicle; never written to the real history. */
+/** Same vehicle as the demo of the backend */
+const DEMO_VIN = "VF3LCBHZ6JS000000";
+
 export function buildDemoHistory(t: (key: string) => string, now: number): DtcHistoryEntry[] {
   return [
     { code: "P0171", days: 14 },
@@ -49,6 +52,7 @@ export function buildDemoHistory(t: (key: string) => string, now: number): DtcHi
     repairTips: t(`demo.dtc.${code}.tips`),
     status: "active",
     source: "OBD Mode 03",
+    vin: DEMO_VIN,
     seenAt: now - days * DAY_MS,
   }));
 }

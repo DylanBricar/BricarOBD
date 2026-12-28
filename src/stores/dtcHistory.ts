@@ -12,14 +12,19 @@ function loadAll(): DtcHistoryEntry[] {
   }
 }
 
-/** Codes seen on this vehicle. Entries saved without a VIN belong to an unknown vehicle. */
+/** Up to v2.0.32 entries had no VIN: nobody knows which vehicle, or demo, they come from. */
+export const isUnknownVehicle = (entry: DtcHistoryEntry): boolean => !entry.vin;
+
+const isVisibleFor = (vin: string) => (entry: DtcHistoryEntry) => isUnknownVehicle(entry) || entry.vin === vin;
+
+/** Codes seen on this vehicle, and those of an unknown vehicle, never those of another one. */
 export function loadDtcHistory(vin: string): DtcHistoryEntry[] {
-  return vin ? loadAll().filter((entry) => entry.vin === vin) : [];
+  return loadAll().filter(isVisibleFor(vin));
 }
 
 /** Remember the codes of a real vehicle and return its history. */
 export function recordDtcs(codes: DtcCode[], vin: string, now: number): DtcHistoryEntry[] {
-  if (!vin) return [];
+  if (!vin) return loadDtcHistory(vin);
   const all = loadAll();
   const known = new Set(all.filter((entry) => entry.vin === vin).map((entry) => entry.code));
   const added = codes
@@ -32,5 +37,5 @@ export function recordDtcs(codes: DtcCode[], vin: string, now: number): DtcHisto
       // Storage full or disabled: the codes are still shown for this session.
     }
   }
-  return [...all, ...added].filter((entry) => entry.vin === vin);
+  return [...all, ...added].filter(isVisibleFor(vin));
 }
