@@ -89,6 +89,7 @@ fn is_restraint(code: &str) -> bool {
                 &description,
                 &[
                     "air bag",
+                    "safetybag",
                     "airbag",
                     "seat belt",
                     "seatbelt",
@@ -99,6 +100,7 @@ fn is_restraint(code: &str) -> bool {
                     "crash",
                     "collision",
                     "occupant",
+                    "occupied",
                     "squib",
                     "inflator",
                     "child seat",
@@ -119,6 +121,8 @@ fn is_high_voltage(code: &str) -> bool {
             &[
                 "hybrid",
                 "traction bat",
+                "traction motor",
+                "battery pack",
                 "inverter",
                 "igbt",
                 "cell voltage",

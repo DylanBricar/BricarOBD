@@ -10067,94 +10067,78 @@
   "B1515": {
     "causes": {
       "en": [
-        "Faulty circuit",
-        "Damaged or corroded circuit wiring/connector",
-        "Circuit open or shorted",
-        "Related fuse or relay failure",
-        "ECU/PCM internal driver failure for circuit"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Circuit défectueux",
-        "Câblage ou connecteur du circuit endommagé ou corrodé",
-        "Circuit du circuit ouvert ou en court-circuit",
-        "Fusible ou relais associé défaillant",
-        "Défaillance de l'étage de commande du calculateur pour le circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Check circuit fuse and relay first. Inspect connector for damage. Test circuit with multimeter (resistance/voltage).",
-      "fr": "Vérifier le fusible et le relais du circuit en premier. Inspecter le connecteur. Tester le circuit au multimètre."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1516": {
     "causes": {
       "en": [
-        "Broken wire in circuit",
-        "Disconnected circuit connector",
-        "Blown fuse in power supply",
-        "Internal circuit failure (open coil/element)",
-        "Corroded terminal causing open connection"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Fil cassé dans le circuit",
-        "Connecteur du circuit débranché",
-        "Fusible grillé dans le circuit d'alimentation",
-        "Défaillance interne du circuit (bobine/élément ouvert)",
-        "Borne corrodée causant une connexion ouverte"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Check circuit connector is properly seated. Test circuit continuity end-to-end with multimeter. Check related fuse.",
-      "fr": "Vérifier que le connecteur du circuit est bien enclenché. Tester la continuité du circuit de bout en bout au multimètre. Vérifier le fusible."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1517": {
     "causes": {
       "en": [
-        "Chafed or melted wiring in circuit harness shorting to ground/power",
-        "Water damage causing short in circuit connector",
-        "Internal short in circuit",
-        "Aftermarket installation damaging circuit wiring",
-        "Pinched wire in circuit harness"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Câblage usé ou fondu dans le faisceau du circuit en court-circuit vers masse/alimentation",
-        "Dommage par eau causant un court-circuit dans le connecteur du circuit",
-        "Court-circuit interne dans le circuit",
-        "Installation d'accessoire endommageant le câblage du circuit",
-        "Fil pincé dans le faisceau du circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Disconnect circuit and check if code clears. Inspect wiring for melted insulation, chafing, or pinch points.",
-      "fr": "Débrancher le circuit et vérifier si le code s'efface. Inspecter le câblage pour isolation fondue, usure ou points de pincement."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1518": {
     "causes": {
       "en": [
-        "Chafed or melted wiring in circuit harness shorting to ground/power",
-        "Water damage causing short in circuit connector",
-        "Internal short in circuit",
-        "Aftermarket installation damaging circuit wiring",
-        "Pinched wire in circuit harness"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Câblage usé ou fondu dans le faisceau du circuit en court-circuit vers masse/alimentation",
-        "Dommage par eau causant un court-circuit dans le connecteur du circuit",
-        "Court-circuit interne dans le circuit",
-        "Installation d'accessoire endommageant le câblage du circuit",
-        "Fil pincé dans le faisceau du circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Disconnect circuit and check if code clears. Inspect wiring for melted insulation, chafing, or pinch points.",
-      "fr": "Débrancher le circuit et vérifier si le code s'efface. Inspecter le câblage pour isolation fondue, usure ou points de pincement."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1519": {
     "causes": {
@@ -13603,94 +13587,78 @@
   "B1672": {
     "causes": {
       "en": [
-        "Faulty circuit",
-        "Damaged or corroded circuit wiring/connector",
-        "Circuit open or shorted",
-        "Related fuse or relay failure",
-        "ECU/PCM internal driver failure for circuit"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Circuit défectueux",
-        "Câblage ou connecteur du circuit endommagé ou corrodé",
-        "Circuit du circuit ouvert ou en court-circuit",
-        "Fusible ou relais associé défaillant",
-        "Défaillance de l'étage de commande du calculateur pour le circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Check circuit fuse and relay first. Inspect connector for damage. Test circuit with multimeter (resistance/voltage).",
-      "fr": "Vérifier le fusible et le relais du circuit en premier. Inspecter le connecteur. Tester le circuit au multimètre."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1673": {
     "causes": {
       "en": [
-        "Broken wire in circuit",
-        "Disconnected circuit connector",
-        "Blown fuse in power supply",
-        "Internal circuit failure (open coil/element)",
-        "Corroded terminal causing open connection"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Fil cassé dans le circuit",
-        "Connecteur du circuit débranché",
-        "Fusible grillé dans le circuit d'alimentation",
-        "Défaillance interne du circuit (bobine/élément ouvert)",
-        "Borne corrodée causant une connexion ouverte"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Check circuit connector is properly seated. Test circuit continuity end-to-end with multimeter. Check related fuse.",
-      "fr": "Vérifier que le connecteur du circuit est bien enclenché. Tester la continuité du circuit de bout en bout au multimètre. Vérifier le fusible."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1674": {
     "causes": {
       "en": [
-        "Chafed or melted wiring in circuit harness shorting to ground/power",
-        "Water damage causing short in circuit connector",
-        "Internal short in circuit",
-        "Aftermarket installation damaging circuit wiring",
-        "Pinched wire in circuit harness"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Câblage usé ou fondu dans le faisceau du circuit en court-circuit vers masse/alimentation",
-        "Dommage par eau causant un court-circuit dans le connecteur du circuit",
-        "Court-circuit interne dans le circuit",
-        "Installation d'accessoire endommageant le câblage du circuit",
-        "Fil pincé dans le faisceau du circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Disconnect circuit and check if code clears. Inspect wiring for melted insulation, chafing, or pinch points.",
-      "fr": "Débrancher le circuit et vérifier si le code s'efface. Inspecter le câblage pour isolation fondue, usure ou points de pincement."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1675": {
     "causes": {
       "en": [
-        "Chafed or melted wiring in circuit harness shorting to ground/power",
-        "Water damage causing short in circuit connector",
-        "Internal short in circuit",
-        "Aftermarket installation damaging circuit wiring",
-        "Pinched wire in circuit harness"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Câblage usé ou fondu dans le faisceau du circuit en court-circuit vers masse/alimentation",
-        "Dommage par eau causant un court-circuit dans le connecteur du circuit",
-        "Court-circuit interne dans le circuit",
-        "Installation d'accessoire endommageant le câblage du circuit",
-        "Fil pincé dans le faisceau du circuit"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Disconnect circuit and check if code clears. Inspect wiring for melted insulation, chafing, or pinch points.",
-      "fr": "Débrancher le circuit et vérifier si le code s'efface. Inspecter le câblage pour isolation fondue, usure ou points de pincement."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1676": {
     "causes": {
@@ -13710,10 +13678,10 @@
       ]
     },
     "quick_check": {
-      "en": "Inspect wiring and connectors. Check for related codes. Test battery with multimeter. Consult repair manual.",
-      "fr": "Inspecter le câblage et les connecteurs. Vérifier les codes associés. Tester la batterie au multimètre. Consulter le manuel."
+      "en": "Hybrid or electric vehicle: do not touch, unplug or measure any high-voltage part (orange cables), even with the ignition off: risk of death. Have it checked by a professional qualified for high voltage.",
+      "fr": "Véhicule hybride ou électrique : ne touchez, ne débranchez et ne mesurez aucun élément haute tension (câbles orange), même contact coupé : danger de mort. Faites contrôler le véhicule par un professionnel habilité à la haute tension."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "B1677": {
     "causes": {
@@ -61042,10 +61010,10 @@
       ]
     },
     "quick_check": {
-      "en": "Check circuit fuse and relay first. Inspect connector for damage. Test circuit with multimeter (resistance/voltage).",
-      "fr": "Vérifier le fusible et le relais du circuit en premier. Inspecter le connecteur. Tester le circuit au multimètre."
+      "en": "Hybrid or electric vehicle: do not touch, unplug or measure any high-voltage part (orange cables), even with the ignition off: risk of death. Have it checked by a professional qualified for high voltage.",
+      "fr": "Véhicule hybride ou électrique : ne touchez, ne débranchez et ne mesurez aucun élément haute tension (câbles orange), même contact coupé : danger de mort. Faites contrôler le véhicule par un professionnel habilité à la haute tension."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "C1859": {
     "causes": {
@@ -65859,8 +65827,8 @@
       ]
     },
     "quick_check": {
-      "en": "Measure circuit signal voltage — if near battery voltage (12V+), suspect short to power.",
-      "fr": "Mesurer la tension du signal du circuit — si proche de la tension batterie (12V+), soupçonner un court-circuit."
+      "en": "Hybrid or electric vehicle: do not touch, unplug or measure any high-voltage part (orange cables), even with the ignition off: risk of death. Have it checked by a professional qualified for high voltage.",
+      "fr": "Véhicule hybride ou électrique : ne touchez, ne débranchez et ne mesurez aucun élément haute tension (câbles orange), même contact coupé : danger de mort. Faites contrôler le véhicule par un professionnel habilité à la haute tension."
     },
     "difficulty": 4
   },
@@ -66327,25 +66295,21 @@
   "C1B83": {
     "causes": {
       "en": [
-        "Faulty component",
-        "Damaged or corroded wiring/connector",
-        "Related sensor or actuator malfunction",
-        "Poor ground or power supply",
-        "ECU/PCM issue"
+        "Faulty sensor, switch or restraint device",
+        "Damaged wiring or connector",
+        "Fault in the restraint control unit"
       ],
       "fr": [
-        "Composant défectueux",
-        "Câblage ou connecteur endommagé ou corrodé",
-        "Dysfonctionnement du capteur ou actionneur associé",
-        "Mauvaise masse ou alimentation",
-        "Problème ECU/PCM"
+        "Capteur, contacteur ou élément de retenue défectueux",
+        "Câblage ou connecteur endommagé",
+        "Défaut du calculateur de sécurité passive"
       ]
     },
     "quick_check": {
-      "en": "Inspect wiring and connectors. Check for related codes. Test component with multimeter. Consult repair manual.",
-      "fr": "Inspecter le câblage et les connecteurs. Vérifier les codes associés. Tester le composant au multimètre. Consulter le manuel."
+      "en": "Do not test, unplug or measure an airbag or pretensioner circuit yourself: it can deploy. Have it checked by a professional.",
+      "fr": "Ne testez, ne débranchez et ne mesurez pas vous-même un circuit d'airbag ou de prétensionneur : il peut se déclencher. Faites-le contrôler par un professionnel."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "C1B84": {
     "causes": {
@@ -172081,10 +172045,10 @@
       ]
     },
     "quick_check": {
-      "en": "Inspect wiring and connectors. Check for related codes. Test motor with multimeter. Consult repair manual.",
-      "fr": "Inspecter le câblage et les connecteurs. Vérifier les codes associés. Tester le moteur au multimètre. Consulter le manuel."
+      "en": "Hybrid or electric vehicle: do not touch, unplug or measure any high-voltage part (orange cables), even with the ignition off: risk of death. Have it checked by a professional qualified for high voltage.",
+      "fr": "Véhicule hybride ou électrique : ne touchez, ne débranchez et ne mesurez aucun élément haute tension (câbles orange), même contact coupé : danger de mort. Faites contrôler le véhicule par un professionnel habilité à la haute tension."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "U1045": {
     "causes": {
@@ -172104,10 +172068,10 @@
       ]
     },
     "quick_check": {
-      "en": "Inspect wiring and connectors. Check for related codes. Test motor with multimeter. Consult repair manual.",
-      "fr": "Inspecter le câblage et les connecteurs. Vérifier les codes associés. Tester le moteur au multimètre. Consulter le manuel."
+      "en": "Hybrid or electric vehicle: do not touch, unplug or measure any high-voltage part (orange cables), even with the ignition off: risk of death. Have it checked by a professional qualified for high voltage.",
+      "fr": "Véhicule hybride ou électrique : ne touchez, ne débranchez et ne mesurez aucun élément haute tension (câbles orange), même contact coupé : danger de mort. Faites contrôler le véhicule par un professionnel habilité à la haute tension."
     },
-    "difficulty": 2
+    "difficulty": 4
   },
   "U1046": {
     "causes": {
