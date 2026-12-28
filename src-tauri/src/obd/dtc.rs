@@ -241,3 +241,7 @@ pub fn get_dtc_repair_data(
 #[cfg(test)]
 #[path = "dtc_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "dtc_catalog_tests.rs"]
+mod catalog_tests;
