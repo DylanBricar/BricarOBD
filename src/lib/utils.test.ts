@@ -111,3 +111,10 @@ describe("escapeCSV()", () => {
     expect(escapeCSV('data with "quotes"')).toBe('"data with ""quotes"""');
   });
 });
+
+describe("escapeCSV() with negative numbers", () => {
+  it("keeps a number a number, but neutralizes text that looks like a formula", () => {
+    expect(escapeCSV(-40)).toBe("-40");
+    expect(escapeCSV("-40+cmd")).toBe('"\'-40+cmd"');
+  });
+});

@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 
+export type CsvRow = Array<string | number>;
+
 /**
  * Generate a timestamped filename for CSV exports.
  */

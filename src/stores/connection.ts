@@ -1,4 +1,5 @@
 import { useSyncExternalStore, useMemo } from "react";
+import i18n from "i18next";
 import { invoke } from "@tauri-apps/api/core";
 import { devInfo, devError } from "@/lib/devlog";
 
@@ -86,42 +87,70 @@ const scanPorts = async () => {
     globalState = { ...globalState, availablePorts: ports.map((p) => p.name) };
     notify();
   } catch (e) {
-    console.error("[BricarOBD] Failed to scan ports: " + String(e));
+    devError("ui", "Failed to scan ports: " + String(e));
   }
 };
 
-const connect = async () => {
-  devInfo("ui", "Connecting to " + globalState.port + " at " + globalState.baudRate);
+interface AndroidWindow {
+  AndroidUsb?: { stopBridge(): void };
+  AndroidBle?: { stopBridge(): void };
+  AndroidWifi?: { bindToWifi(): boolean; unbind(): void };
+}
+
+const androidBridges = () => window as unknown as AndroidWindow;
+
+/** Shared by every kind of adapter: the backend answers with the vehicle or an error. */
+const openConnection = async (label: string, command: string, args: Record<string, unknown>) => {
+  devInfo("ui", `${label}: connecting`);
   globalState = { ...globalState, status: "connecting", error: null };
   notify();
   try {
-    const vehicle = await invoke<VehicleInfo>("connect_obd", {
-      port: globalState.port,
-      baudRate: globalState.baudRate,
-    });
-    devInfo("ui", "Connected: " + vehicle.make + " " + vehicle.model);
+    const vehicle = await invoke<VehicleInfo>(command, args);
+    devInfo("ui", `${label}: connected to ${vehicle.make} ${vehicle.model}`);
     globalState = { ...globalState, status: "connected", vehicle };
-    notify();
   } catch (e) {
-    devError("ui", "Connection error: " + String(e));
-    globalState = { ...globalState, status: "error", error: String(e) };
-    notify();
+    devError("ui", `${label}: connection error: ${String(e)}`);
+    globalState = { ...globalState, status: "error", vehicle: null, error: String(e) };
+  }
+  notify();
+};
+
+const connect = () =>
+  openConnection("USB", "connect_obd", { port: globalState.port, baudRate: globalState.baudRate });
+
+const connectWifi = async (host: string, port: number, bridgeToken?: string) => {
+  // Android sends traffic over mobile data when the adapter's WiFi has no internet.
+  if (host !== "127.0.0.1") androidBridges().AndroidWifi?.bindToWifi();
+  await openConnection("WiFi", "connect_wifi", bridgeToken ? { host, port, bridgeToken } : { host, port });
+};
+
+const connectBle = (deviceName: string) => openConnection("BLE", "connect_ble", { deviceName });
+
+const releaseAndroidBridges = () => {
+  const { AndroidUsb, AndroidBle, AndroidWifi } = androidBridges();
+  for (const release of [
+    () => AndroidUsb?.stopBridge(),
+    () => AndroidBle?.stopBridge(),
+    () => AndroidWifi?.unbind(),
+  ]) {
+    try {
+      release();
+    } catch (e) {
+      devError("ui", `Android bridge: ${String(e)}`);
+    }
   }
 };
 
 const disconnect = async () => {
-  devInfo("ui", "Disconnected");
   try {
     await invoke("disconnect_obd");
-  } catch {}
-  // On Android: unbind from WiFi network to restore normal routing
-  try {
-    const androidWifi = (window as unknown as { AndroidWifi?: { unbind(): void } }).AndroidWifi;
-    androidWifi?.unbind();
-  } catch {
-    /* not on Android */
+    devInfo("ui", "Disconnected");
+  } catch (e) {
+    devError("ui", `Disconnect error: ${String(e)}`);
   }
-  globalState = { ...defaultState, availablePorts: globalState.availablePorts };
+  releaseAndroidBridges();
+  const { port, baudRate, availablePorts } = globalState;
+  globalState = { ...defaultState, port, baudRate, availablePorts };
   notify();
 };
 
@@ -130,71 +159,33 @@ const updateVehicle = (vehicle: VehicleInfo) => {
   notify();
 };
 
-const connectWifi = async (host: string, port: number, bridgeToken?: string) => {
-  devInfo("ui", "WiFi connecting to " + host + ":" + port);
-  globalState = { ...globalState, status: "connecting", error: null };
-  notify();
-  try {
-    // On Android: bind process to WiFi network before connecting.
-    // Without this, Android routes TCP through mobile data when the
-    // ELM327 WiFi hotspot has no internet — causing connection failure.
-    const androidWifi = (window as unknown as { AndroidWifi?: { bindToWifi(): boolean } }).AndroidWifi;
-    if (androidWifi && host !== "127.0.0.1") {
-      devInfo("ui", "Binding process to WiFi network...");
-      androidWifi.bindToWifi();
-    }
-
-    const args: { host: string; port: number; bridgeToken?: string } = { host, port };
-    if (bridgeToken) args.bridgeToken = bridgeToken;
-    const vehicle = await invoke<VehicleInfo>("connect_wifi", args);
-    devInfo("ui", "WiFi connected: " + vehicle.make + " " + vehicle.model);
-    globalState = { ...globalState, status: "connected", vehicle };
-    notify();
-  } catch (e) {
-    devError("ui", "WiFi connection error: " + String(e));
-    globalState = { ...globalState, status: "error", error: String(e) };
-    notify();
-  }
-};
-
-const connectBle = async (deviceName: string) => {
-  devInfo("ui", "BLE connecting to " + deviceName);
-  globalState = { ...globalState, status: "connecting", error: null };
-  notify();
-  try {
-    const vehicle = await invoke<VehicleInfo>("connect_ble", { deviceName });
-    devInfo("ui", "BLE connected: " + vehicle.make + " " + vehicle.model);
-    globalState = { ...globalState, status: "connected", vehicle };
-    notify();
-  } catch (e) {
-    devError("ui", "BLE connection error: " + String(e));
-    globalState = { ...globalState, status: "error", error: String(e) };
-    notify();
-  }
-};
-
+/** Only the backend can start the demo: a refusal must never look like a vehicle. */
 const connectDemo = async () => {
-  devInfo("ui", "Demo mode activated");
   try {
     const vehicle = await invoke<VehicleInfo>("connect_demo");
+    devInfo("ui", "Demo mode activated");
     globalState = { ...globalState, status: "demo", vehicle, error: null };
-  } catch {
-    globalState = {
-      ...globalState,
-      status: "demo",
-      vehicle: {
-        vin: "DEMO",
-        make: "Demo",
-        model: "Demo Vehicle",
-        year: 2018,
-        protocol: "Demo",
-        elmVersion: "Demo v1.0",
-      },
-      error: null,
-    };
+  } catch (e) {
+    devError("ui", `Demo mode refused: ${String(e)}`);
+    globalState = { ...globalState, status: "error", vehicle: null, error: String(e) };
   }
   notify();
 };
+
+/** Notices an unplugged adapter: the backend closes the link, this side only learns it here. */
+export async function refreshConnectionStatus() {
+  if (globalState.status !== "connected") return;
+  try {
+    const status = await invoke<ConnectionStatus>("get_connection_status");
+    if (status !== "disconnected" || globalState.status !== "connected") return;
+  } catch (e) {
+    devError("ui", `Connection status: ${String(e)}`);
+    return;
+  }
+  releaseAndroidBridges();
+  globalState = { ...globalState, status: "error", vehicle: null, error: i18n.t("connection.lost") };
+  notify();
+}
 
 const stableActions = {
   setPort,

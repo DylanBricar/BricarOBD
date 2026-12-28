@@ -15,7 +15,7 @@ interface ECUInfoProps {
 export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoProps) {
   const { t } = useTranslation();
   const [selectedEcu, setSelectedEcu] = useState<string | null>(null);
-  const [didResults, setDidResults] = useState<Record<string, string>>({});
+  const [didResults, setDidResults] = useState<Record<string, { text: string; isError: boolean }>>({});
   const [loadingDid, setLoadingDid] = useState<string | null>(null);
   const [batteryVoltage, setBatteryVoltage] = useState<number | null>(null);
   const selected = ecus.find((e) => e.address === selectedEcu);
@@ -46,7 +46,9 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
       try {
         const v = await invoke<number | null>("get_battery_voltage");
         setBatteryVoltage(v);
-      } catch { /* non-critical */ }
+      } catch {
+        setBatteryVoltage(null);
+      }
     };
     fetchVoltage();
     const interval = setInterval(fetchVoltage, 15000);
@@ -54,7 +56,7 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
   }, [ecus.length]);
 
   return (
-    <div className="p-6 space-y-4 animate-slide-in h-full flex flex-col">
+    <div className="flex min-h-full flex-col space-y-4 p-4 animate-slide-in md:h-full md:p-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-obd-accent/10 border border-obd-accent/20 flex items-center justify-center">
@@ -95,7 +97,7 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
 
       <div className="flex flex-col md:flex-row gap-4 flex-1 min-h-0">
         {/* ECU List */}
-        <div className="flex-1 glass-card overflow-y-auto">
+        <div className="flex-1 glass-card min-h-48 overflow-y-auto">
           {ecus.length === 0 ? (
             <div className="flex flex-col items-center justify-center h-full text-obd-text-muted">
               <Cpu size={48} strokeWidth={1} className="mb-3 opacity-20" />
@@ -116,7 +118,7 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
               </div>
               <div className="flex-1">
                 <p className="text-sm font-medium text-obd-text">{ecu.name}</p>
-                <p className="text-[10px] text-obd-text-muted">{ecu.protocol}</p>
+                <p className="text-xs text-obd-text-muted">{ecu.protocol}</p>
               </div>
               <span className="text-xs font-mono text-obd-text-muted mr-2">{ecu.address}</span>
               <ChevronRight size={14} className="text-obd-text-muted" />
@@ -140,14 +142,14 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
 
             {/* Protocol Info */}
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">{t("ecu.protocol")}</h4>
-              <div className="flex items-center gap-2 p-3 rounded-lg bg-white/[0.02]">
+              <h4 className="text-xs font-semibold text-obd-text-secondary">{t("ecu.protocol")}</h4>
+              <div className="flex items-center gap-2 p-3 rounded-lg bg-obd-text/[0.04]">
                 <div className="w-8 h-8 rounded-md bg-obd-accent/10 flex items-center justify-center">
                   <Cpu size={16} className="text-obd-accent" />
                 </div>
                 <div>
                   <p className="text-xs font-medium text-obd-text">{selected.protocol}</p>
-                  <p className="text-[10px] text-obd-text-muted">{t("ecu.canInterface")}</p>
+                  <p className="text-xs text-obd-text-muted">{t("ecu.canInterface")}</p>
                 </div>
               </div>
             </div>
@@ -155,33 +157,33 @@ export default function ECUInfo({ ecus, isScanning = false, onScan }: ECUInfoPro
             {/* DIDs list */}
             {Object.entries(selected.dids).length > 0 && (
               <div className="space-y-3">
-                <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">{t("ecu.dataIdentifiers")}</h4>
+                <h4 className="text-xs font-semibold text-obd-text-secondary">{t("ecu.dataIdentifiers")}</h4>
                 <div className="space-y-1.5">
                   {Object.entries(selected.dids).map(([did, val]) => (
-                    <div key={did} className="flex items-center justify-between p-2.5 rounded-lg bg-white/[0.02]">
+                    <div key={did} className="flex items-center justify-between p-2.5 rounded-lg bg-obd-text/[0.04]">
                       <div className="flex-1 min-w-0">
                         <p className="text-xs font-mono text-obd-accent">{didLabels[did] || did}</p>
-                        <p className="text-xs text-obd-text truncate">{val}</p>
+                        <p className="text-xs text-obd-text break-words">{val}</p>
+                        {didResults[did] && (
+                          <p role="status" className={cn("mt-0.5 break-words text-xs", didResults[did].isError ? "text-obd-danger" : "font-mono text-obd-success")}>
+                            {didResults[did].text}
+                          </p>
+                        )}
                       </div>
-                      {didResults[did] && (
-                        <p className={cn("text-[10px] font-mono mt-0.5 truncate", didResults[did].startsWith("Error") ? "text-obd-danger" : "text-obd-success")}>
-                          {didResults[did].startsWith("[DEMO]")
-                            ? t("common.success")
-                            : didResults[did]}
-                        </p>
-                      )}
                       <button
                         onClick={async () => {
                           setLoadingDid(did);
                           try {
                             const result = await invoke<string>("read_did", { ecuAddress: selected.address, did });
-                            setDidResults(prev => ({ ...prev, [did]: result }));
+                            setDidResults(prev => ({ ...prev, [did]: { text: result, isError: false } }));
                           } catch (e) {
-                            setDidResults(prev => ({ ...prev, [did]: `Error: ${e}` }));
+                            setDidResults(prev => ({ ...prev, [did]: { text: String(e), isError: true } }));
                           }
                           setLoadingDid(null);
                         }}
-                        disabled={loadingDid === did}
+                        disabled={loadingDid !== null}
+                        aria-label={t("ecu.readAgain", { name: didLabels[did] || did })}
+                        title={t("ecu.readAgain", { name: didLabels[did] || did })}
                         className={cn("ml-2 p-1.5 rounded-md bg-obd-accent/10 hover:bg-obd-accent/20 transition-colors flex-shrink-0", loadingDid === did && "opacity-60")}
                       >
                         <Send size={12} className={cn("text-obd-accent", loadingDid === did && "animate-spin")} />

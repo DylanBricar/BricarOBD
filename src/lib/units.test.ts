@@ -116,3 +116,12 @@ describe("useUnitSystem() hook — language-based derivation", () => {
     expect(result.current.system).toBe("metric");
   });
 });
+
+describe("formatMeasure()", () => {
+  it("does not round a lambda value to 1", async () => {
+    const { formatMeasure } = await import("./units");
+    expect(formatMeasure(0.934, "λ")).toBe("0.934");
+    expect(formatMeasure(812.4, "RPM")).toBe("812");
+    expect(formatMeasure(12.64, "V")).toBe("12.6");
+  });
+});

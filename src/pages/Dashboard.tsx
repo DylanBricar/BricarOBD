@@ -3,26 +3,17 @@ import { LayoutDashboard, Circle, Thermometer, Gauge, Fuel, Battery, Wind, Zap, 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { useToast } from "@/hooks/useToast";
 import { Toast } from "@/components/Toast";
+import Dialog from "@/components/Dialog";
 import CircularGauge from "@/components/gauges/CircularGauge";
 import LiveChart from "@/components/charts/LiveChart";
 import type { PidValue } from "@/stores/vehicle";
-import { convertValue, useUnitSystem, type UnitSystem } from "@/lib/units";
+import { PID, pidDisplay } from "@/lib/livedata";
+import { samplesWithin } from "@/lib/pidSamples";
+import { convertValue, decimalsFor, useUnitSystem, type UnitSystem } from "@/lib/units";
 
 interface DashboardProps {
   pidData: Map<number, PidValue>;
 }
-
-/** Standard OBD-II PID codes used in dashboard gauges */
-const PID = {
-  ENGINE_LOAD: 0x04,
-  COOLANT_TEMP: 0x05,
-  RPM: 0x0c,
-  SPEED: 0x0d,
-  INTAKE_AIR_TEMP: 0x0f,
-  MAF_RATE: 0x10,
-  FUEL_LEVEL: 0x2f,
-  CONTROL_MODULE_VOLTAGE: 0x42,
-} as const;
 
 const pidIconMap: Record<number, React.ReactNode> = {
   [PID.ENGINE_LOAD]: <Gauge size={16} />,
@@ -48,34 +39,6 @@ const pidColorMap: Record<number, string> = {
 
 const DEFAULT_GAUGES: number[] = [];
 
-const gaugeLabels: Record<number, string> = {
-  [PID.RPM]: "dashboard.rpm",
-  [PID.SPEED]: "dashboard.speed",
-  [PID.COOLANT_TEMP]: "dashboard.coolant",
-  [PID.ENGINE_LOAD]: "dashboard.load",
-};
-
-const gaugeWarnings: Record<number, number | undefined> = {
-  [PID.RPM]: 6500,
-  [PID.SPEED]: undefined,
-  [PID.COOLANT_TEMP]: 100,
-  [PID.ENGINE_LOAD]: 80,
-};
-
-const gaugeDangers: Record<number, number | undefined> = {
-  [PID.RPM]: 7500,
-  [PID.SPEED]: undefined,
-  [PID.COOLANT_TEMP]: 110,
-  [PID.ENGINE_LOAD]: 95,
-};
-
-const chartLabels: Record<number, string> = {
-  [PID.RPM]: "dashboard.rpm",
-  [PID.SPEED]: "dashboard.speed",
-  [PID.COOLANT_TEMP]: "dashboard.coolant",
-  [PID.ENGINE_LOAD]: "dashboard.load",
-};
-
 const chartColors: Record<number, string> = {
   [PID.RPM]: "var(--obd-chart-cyan)",
   [PID.SPEED]: "var(--obd-chart-cyan-light)",
@@ -83,23 +46,46 @@ const chartColors: Record<number, string> = {
   [PID.ENGINE_LOAD]: "var(--obd-chart-green)",
 };
 
-function getGaugeMaxValue(pidValue: PidValue, unitSystem: UnitSystem): number {
-  const u = pidValue.unit;
-  if (u?.includes("tr/min") || u?.includes("rpm")) return 8000;
-  if (u?.includes("km/h")) return unitSystem === "imperial" ? 160 : 260;
-  if (u?.includes("°C")) return unitSystem === "imperial" ? 302 : 150;
-  if (u === "%") return 100;
-  if (u === "V") return 16;
-  if (u?.includes("kPa")) return unitSystem === "imperial" ? 116 : 800;
-  if (u === "λ") return 2;
-  return 100;
+const MAX_GAUGES = 6;
+const MAX_CHARTS = 4;
+const CHART_DURATION_MS = 60_000;
+
+function PidGauge({ pid, unitSystem }: { pid: PidValue; unitSystem: UnitSystem }) {
+  const { t } = useTranslation();
+  const { labelKey, scaleMin, scaleMax, warning, danger } = pidDisplay(pid);
+  const convert = (value: number) => convertValue(value, pid.unit, unitSystem);
+  const shown = convert(pid.value);
+  return (
+    <div className="glass-card flex items-center justify-center p-4">
+      <CircularGauge
+        value={shown.value}
+        min={convert(scaleMin).value}
+        max={convert(scaleMax).value}
+        label={labelKey ? t(labelKey) : pid.name}
+        unit={shown.unit}
+        decimals={decimalsFor(shown.unit)}
+        size={150}
+        warningThreshold={warning === undefined ? undefined : convert(warning).value}
+        dangerThreshold={danger === undefined ? undefined : convert(danger).value}
+      />
+    </div>
+  );
 }
 
-function getGaugeMinValue(pidValue: PidValue, unitSystem: UnitSystem): number {
-  const u = pidValue.unit;
-  if (u?.includes("°C")) return unitSystem === "imperial" ? -40 : -40;
-  if (u === "λ") return 0;
-  return 0;
+function PidChart({ pid, unitSystem }: { pid: PidValue; unitSystem: UnitSystem }) {
+  const { t } = useTranslation();
+  const { labelKey } = pidDisplay(pid);
+  const { unit } = convertValue(pid.value, pid.unit, unitSystem);
+  return (
+    <LiveChart
+      data={samplesWithin(pid.samples ?? [], CHART_DURATION_MS).map((sample) => convertValue(sample.value, pid.unit, unitSystem).value)}
+      label={labelKey ? t(labelKey) : pid.name}
+      unit={unit}
+      decimals={decimalsFor(unit)}
+      color={chartColors[pid.pid]}
+      height={100}
+    />
+  );
 }
 
 export default function Dashboard({ pidData }: DashboardProps) {
@@ -134,22 +120,6 @@ export default function Dashboard({ pidData }: DashboardProps) {
     }
   }, [hasUserConfig, pidData]);
 
-  useEffect(() => {
-    if (!showConfig) return;
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setShowConfig(false);
-    };
-    document.addEventListener("keydown", handleEscape);
-    return () => document.removeEventListener("keydown", handleEscape);
-  }, [showConfig]);
-
-  const chartUnits = useMemo<Record<number, string>>(() => ({
-    [PID.RPM]: "RPM",
-    [PID.SPEED]: unitSystem === "imperial" ? "mph" : "km/h",
-    [PID.COOLANT_TEMP]: unitSystem === "imperial" ? "°F" : "°C",
-    [PID.ENGINE_LOAD]: "%",
-  }), [unitSystem]);
-
   // Sensor threshold alerts
   useEffect(() => {
     const coolant = pidData.get(PID.COOLANT_TEMP);
@@ -174,15 +144,15 @@ export default function Dashboard({ pidData }: DashboardProps) {
     setSelectedGauges((prev) => {
       const updated = prev.includes(pidCode)
         ? prev.filter((p) => p !== pidCode)
-        : [...prev, pidCode].slice(0, 6);
+        : [...prev, pidCode].slice(0, MAX_GAUGES);
       localStorage.setItem("bricarobd_dashboard_gauges", JSON.stringify(updated));
       return updated;
     });
   }, []);
 
-  const availableGauges = useMemo(
-    () => selectedGauges.filter((pid) => pidData.has(pid)),
-    [selectedGauges, pidData]
+  const gauges = useMemo(
+    () => selectedGauges.map((pid) => pidData.get(pid)).filter((pid) => pid !== undefined),
+    [selectedGauges, pidData],
   );
 
   const otherPids = useMemo(() => {
@@ -190,20 +160,9 @@ export default function Dashboard({ pidData }: DashboardProps) {
     return Array.from(pidData.keys()).filter((k) => !set.has(k));
   }, [selectedGauges, pidData]);
 
-  const chartsData = useMemo(
-    () =>
-      selectedGauges
-        .filter((pidCode) => {
-          const pidValue = pidData.get(pidCode);
-          return pidValue?.history && pidValue.history.length > 0;
-        })
-        .slice(0, 4),
-    [selectedGauges, pidData]
-  );
-
   if (pidData.size === 0) {
     return (
-      <div className="p-6 animate-slide-in">
+      <div className="p-4 md:p-6 animate-slide-in">
         <div className="flex items-center gap-3 mb-6">
           <div className="w-10 h-10 rounded-xl bg-obd-accent/10 border border-obd-accent/20 flex items-center justify-center">
             <LayoutDashboard className="text-obd-accent" size={20} />
@@ -223,7 +182,7 @@ export default function Dashboard({ pidData }: DashboardProps) {
 
   return (
     <>
-      <div className="p-6 space-y-6 animate-slide-in">
+      <div className="p-4 md:p-6 space-y-6 animate-slide-in">
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -239,35 +198,15 @@ export default function Dashboard({ pidData }: DashboardProps) {
             onClick={() => setShowConfig(!showConfig)}
             className="p-2 rounded-lg bg-obd-surface/50 hover:bg-obd-surface border border-obd-border/50 hover:border-obd-accent/50 transition-colors"
             title={t("dashboard.configGauges")}
+            aria-label={t("dashboard.configGauges")}
           >
             <Settings size={20} className="text-obd-accent" />
           </button>
         </div>
 
-      {/* Main Gauges */}
-      {availableGauges.length > 0 && (
-        <div className={`grid gap-4 ${availableGauges.length === 1 ? "grid-cols-1" : availableGauges.length === 2 ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-2 md:grid-cols-4"}`}>
-          {availableGauges.map((pidCode) => {
-            const pidValue = pidData.get(pidCode)!;
-            const converted = convertValue(pidValue.value ?? 0, pidValue.unit, unitSystem);
-            const maxValue = getGaugeMaxValue(pidValue, unitSystem);
-            const minValue = getGaugeMinValue(pidValue, unitSystem);
-
-            return (
-              <div key={pidCode} className="glass-card p-4 flex items-center justify-center">
-                <CircularGauge
-                  value={converted.value}
-                  min={minValue}
-                  max={maxValue}
-                  label={t(gaugeLabels[pidCode] ?? "")}
-                  unit={converted.unit}
-                  size={170}
-                  warningThreshold={gaugeWarnings[pidCode] != null ? convertValue(gaugeWarnings[pidCode]!, pidValue.unit, unitSystem).value : undefined}
-                  dangerThreshold={gaugeDangers[pidCode] != null ? convertValue(gaugeDangers[pidCode]!, pidValue.unit, unitSystem).value : undefined}
-                />
-              </div>
-            );
-          })}
+      {gauges.length > 0 && (
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+          {gauges.map((pid) => <PidGauge key={pid.pid} pid={pid} unitSystem={unitSystem} />)}
         </div>
       )}
 
@@ -285,41 +224,23 @@ export default function Dashboard({ pidData }: DashboardProps) {
                 value={converted.value}
                 unit={converted.unit}
                 color={pidColorMap[pidCode] ?? "text-obd-text"}
-                decimals={converted.unit === "°C" || converted.unit === "%" || converted.unit === "km/h" ? 0 : 1}
+                decimals={decimalsFor(converted.unit)}
               />
             );
           })}
         </div>
       )}
 
-      {/* Live Charts */}
-      {chartsData.length > 0 && (
-        <div className={`grid gap-4 ${chartsData.length === 1 ? "grid-cols-1" : chartsData.length === 2 ? "grid-cols-2" : "grid-cols-2"}`}>
-          {chartsData.map((pidCode) => {
-            const pidValue = pidData.get(pidCode)!;
-            const convertedHistory = (pidValue.history ?? []).map((v) =>
-              convertValue(v, pidValue.unit, unitSystem).value
-            );
-
-            return (
-              <LiveChart
-                key={pidCode}
-                data={convertedHistory}
-                label={t(chartLabels[pidCode] ?? "")}
-                unit={chartUnits[pidCode] ?? ""}
-                color={chartColors[pidCode] ?? "var(--obd-chart-cyan)"}
-                height={100}
-              />
-            );
-          })}
+      {gauges.length > 0 && (
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {gauges.slice(0, MAX_CHARTS).map((pid) => <PidChart key={pid.pid} pid={pid} unitSystem={unitSystem} />)}
         </div>
       )}
       </div>
 
       {/* Configuration Modal */}
       {showConfig && (
-        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 animate-fade-in" onClick={() => setShowConfig(false)} role="dialog" aria-modal="true" aria-labelledby="dashboard-config-title">
-          <div className="glass-card max-w-md w-full mx-4 p-6 space-y-4 animate-scale-in" onClick={(e) => e.stopPropagation()}>
+        <Dialog labelledBy="dashboard-config-title" onClose={() => setShowConfig(false)}>
             <h3 id="dashboard-config-title" className="text-lg font-semibold">{t("dashboard.configGauges")}</h3>
             <p className="text-sm text-obd-text-muted">
               {t("dashboard.configDesc")}
@@ -331,7 +252,7 @@ export default function Dashboard({ pidData }: DashboardProps) {
                     type="checkbox"
                     checked={selectedGauges.includes(pidCode)}
                     onChange={() => toggleGauge(pidCode)}
-                    disabled={!selectedGauges.includes(pidCode) && selectedGauges.length >= 6}
+                    disabled={!selectedGauges.includes(pidCode) && selectedGauges.length >= MAX_GAUGES}
                     className="w-4 h-4 rounded border-obd-border bg-obd-surface accent-obd-accent"
                   />
                   <span className="flex-1 text-sm">{pidValue.name}</span>
@@ -347,8 +268,7 @@ export default function Dashboard({ pidData }: DashboardProps) {
                 {t("common.close")}
               </button>
             </div>
-          </div>
-        </div>
+        </Dialog>
       )}
       {toast && <Toast message={toast.message} type={toast.type} onDismiss={dismissToast} />}
     </>

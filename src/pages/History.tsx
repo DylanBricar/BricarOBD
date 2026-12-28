@@ -1,291 +1,162 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Clock, Download, Trash2, FileText, Calendar, AlertTriangle, Search } from "lucide-react";
+import { Clock, Download, Trash2, FileText, Search } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
-import { cn, escapeCSV } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { matchesSession, toSession, type Session, type StoredSession } from "@/lib/sessions";
 import { useToast } from "@/hooks/useToast";
+import { useCsvExport } from "@/hooks/useCsvExport";
 import { Toast } from "@/components/Toast";
-import { makeCSVFilename, saveCSVFile } from "@/lib/csv";
-
-interface Session {
-  id: string;
-  date: string;
-  vehicle: string;
-  dtcCount: number;
-  notes: string;
-  dtcCodes?: string[];
-}
-
-interface SessionData {
-  id: number;
-  timestamp: string;
-  make: string;
-  model: string;
-  dtc_count: number;
-  notes: string;
-}
+import Dialog from "@/components/Dialog";
+import ReadNotice from "@/components/ReadNotice";
+import SessionDetail from "@/components/history/SessionDetail";
 
 export default function History() {
   const { t, i18n } = useTranslation();
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const { toast, showToast, dismissToast } = useToast();
-  const [isLoading, setIsLoading] = useState(true);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState<string | null>(null);
+  const [sessions, setSessions] = useState<Session[] | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const { toast, showToast, dismissToast } = useToast();
+  const exportCsv = useCsvExport(showToast);
 
-  // Load sessions from database on mount
   useEffect(() => {
     let cancelled = false;
-    setIsLoading(true);
-    invoke<SessionData[]>("get_sessions_cmd")
-      .then((data) => {
-        if (cancelled) return;
-        const mapped = data.map((s) => {
-          const matches = s.notes?.match(/\b[PCBU]\d{4,5}\b/gi);
-          return {
-            id: s.id.toString(),
-            date: s.timestamp,
-            vehicle: `${s.make} ${s.model}`,
-            dtcCount: s.dtc_count,
-            notes: s.notes,
-            dtcCodes: Array.from(new Set((matches || []).map(c => c.toUpperCase()))),
-          };
-        });
-        setSessions(mapped);
+    invoke<StoredSession[]>("get_sessions_cmd")
+      .then((stored) => {
+        if (!cancelled) setSessions(stored.map(toSession));
       })
-      .catch(() => { if (!cancelled) setSessions([]); })
-      .finally(() => { if (!cancelled) setIsLoading(false); });
-    return () => { cancelled = true; };
-  }, [i18n.language]);
+      .catch((e) => {
+        if (!cancelled) setLoadError(String(e));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
-  const selected = sessions.find((s) => s.id === selectedId);
+  const count = sessions?.length ?? 0;
+  const selected = sessions?.find((session) => session.id === selectedId);
+  const visible = useMemo(
+    () => (sessions ?? []).filter((session) => matchesSession(session, searchQuery)),
+    [sessions, searchQuery],
+  );
+  const dateLabel = useCallback(
+    (session: Session) =>
+      session.date.toLocaleString(i18n.language === "fr" ? "fr-FR" : "en-US", { dateStyle: "medium", timeStyle: "short" }),
+    [i18n.language],
+  );
 
-  const filteredSessions = useMemo(() => sessions.filter((s) => {
-    const query = searchQuery.toLowerCase();
-    return (
-      s.vehicle.toLowerCase().includes(query) ||
-      s.notes.toLowerCase().includes(query) ||
-      (s.dtcCodes || []).some(code => code.toLowerCase().includes(query))
-    );
-  }), [sessions, searchQuery]);
+  const handleExport = (exported: Session[]) => exportCsv("bricarobd_sessions", [
+    ["Date", "Vehicle", "DtcCount", "DtcCodes"].map((column) => t(`history.csv${column}`)),
+    ...exported.map((session) => [
+      session.date.toISOString(), session.vehicle, session.dtcCount ?? t("dtc.notRead"), session.dtcCodes.join("; "),
+    ]),
+  ]);
 
-  const handleExportAll = useCallback(async () => {
-    if (sessions.length === 0) {
-      showToast(t("liveData.noExportData"), "error");
-      return;
-    }
-    const rows = [[t("history.csvDate"), t("history.csvVehicle"), t("history.csvDtcCount"), t("history.csvDtcCodes"), t("history.csvNotes")].join(",")];
-    sessions.forEach((s) => {
-      rows.push(`${escapeCSV(s.date)},${escapeCSV(s.vehicle)},${escapeCSV(s.dtcCount)},${escapeCSV((s.dtcCodes || []).join("; "))},${escapeCSV(s.notes)}`);
-    });
-    const csv = rows.join("\n");
-    const filename = makeCSVFilename("bricarobd_sessions");
+  const handleDelete = async (id: number) => {
+    setDeletingId(null);
     try {
-      const path = await saveCSVFile(csv, filename);
-      showToast(`${t("liveData.exportSuccess")} : ${path}`);
-    } catch (e) {
-      showToast(`${t("common.error")}: ${e}`, "error");
-    }
-  }, [sessions, t, showToast]);
-
-  const handleExportOne = useCallback(async (session: Session) => {
-    const rows = [[t("history.csvDate"), t("history.csvVehicle"), t("history.csvDtcCount"), t("history.csvDtcCodes"), t("history.csvNotes")].join(",")];
-    rows.push(`${escapeCSV(session.date)},${escapeCSV(session.vehicle)},${escapeCSV(session.dtcCount)},${escapeCSV((session.dtcCodes || []).join("; "))},${escapeCSV(session.notes)}`);
-    const csv = rows.join("\n");
-    const filename = makeCSVFilename(`bricarobd_session_${session.id}`);
-    try {
-      const path = await saveCSVFile(csv, filename);
-      showToast(`${t("liveData.exportSuccess")} : ${path}`);
-    } catch (e) {
-      showToast(`${t("common.error")}: ${e}`, "error");
-    }
-  }, [t, showToast]);
-
-  const handleDelete = async (id: string) => {
-    try {
-      await invoke("delete_session_cmd", { id: parseInt(id) });
-      setSessions((prev) => prev.filter((s) => s.id !== id));
-      if (selectedId === id) setSelectedId(null);
+      await invoke("delete_session_cmd", { id });
+      setSessions((previous) => previous?.filter((session) => session.id !== id) ?? null);
       showToast(t("history.deleted"));
     } catch (e) {
-      showToast(`${t("common.error")}: ${e}`, "error");
+      showToast(`${t("common.error")}: ${String(e)}`, "error");
     }
   };
 
+  const emptyKey = sessions === null ? "common.loading" : count === 0 ? "history.noSession" : "common.noResults";
+
   return (
-    <div className="p-6 space-y-4 animate-slide-in h-full flex flex-col">
+    <div className="flex min-h-full flex-col space-y-4 p-4 animate-slide-in md:h-full md:p-6">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-obd-accent/10 border border-obd-accent/20 flex items-center justify-center">
-            <Clock className="text-obd-accent" size={20} />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-obd-accent/20 bg-obd-accent/10">
+            <Clock className="text-obd-accent" size={20} aria-hidden="true" />
           </div>
           <div>
             <h2 className="text-lg font-semibold">{t("history.title")}</h2>
-            <p className="text-xs text-obd-text-muted">{t("history.sessionCount", { count: sessions.length })}</p>
+            <p className="text-xs text-obd-text-muted">{t("history.sessionCount", { count })}</p>
           </div>
         </div>
         <button
-          onClick={handleExportAll}
-          disabled={sessions.length === 0}
-          className={cn("btn-accent flex items-center gap-1.5 text-xs", sessions.length === 0 && "opacity-40")}
+          onClick={() => void handleExport(sessions ?? [])}
+          disabled={count === 0}
+          className="btn-accent flex items-center gap-1.5 text-xs disabled:opacity-40"
         >
-          <Download size={14} />
-          {t("history.export")}
+          <Download size={14} aria-hidden="true" />
+          {t("history.exportAll")}
         </button>
       </div>
 
-      <div className="flex gap-4 flex-1 min-h-0">
-        {/* Session list */}
-        <div className="flex-1 glass-card overflow-hidden flex flex-col">
-          {isLoading ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-obd-text-muted">
-              <Clock size={48} strokeWidth={1} className="mb-3 opacity-20" />
-              <p className="text-sm">{t("common.loading")}</p>
-            </div>
-          ) : sessions.length === 0 ? (
-            <div className="flex-1 flex flex-col items-center justify-center text-obd-text-muted">
-              <Clock size={48} strokeWidth={1} className="mb-3 opacity-20" />
-              <p className="text-sm">{t("history.noSession")}</p>
-            </div>
-          ) : (
-            <>
-              <div className="p-3 border-b border-obd-border/20">
-                <div className="relative">
-                  <Search size={14} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-obd-text-muted" />
-                  <input
-                    type="text"
-                    placeholder={t("common.search")}
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-8 pr-3 py-2 bg-white/[0.05] border border-obd-border/20 rounded-lg text-sm text-obd-text placeholder-obd-text-muted focus:outline-none focus:border-obd-accent/50"
-                  />
-                </div>
-              </div>
-              <div className="flex-1 overflow-y-auto">
-                {filteredSessions.length === 0 ? (
-                  <div className="flex-1 flex flex-col items-center justify-center text-obd-text-muted py-8">
-                    <FileText size={32} strokeWidth={1} className="mb-3 opacity-20" />
-                    <p className="text-xs">{t("common.noResults")}</p>
-                  </div>
-                ) : (
-                  filteredSessions.map((session) => (
-                    <button
-                      key={session.id}
-                      onClick={() => setSelectedId(session.id === selectedId ? null : session.id)}
-                      className={cn(
-                        "data-row w-full text-left",
-                        selectedId === session.id && "bg-obd-accent/5 border-l-2 border-l-obd-accent"
-                      )}
-                    >
-                      <div className="w-10 h-10 rounded-lg bg-obd-accent/5 flex items-center justify-center mr-3 flex-shrink-0">
-                        <FileText size={18} className="text-obd-accent" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-medium text-obd-text">{session.vehicle}</span>
-                          {session.dtcCount > 0 && (
-                            <span className="badge-warning">{session.dtcCount} DTC</span>
-                          )}
-                        </div>
-                        <p className="text-xs text-obd-text-muted truncate mt-0.5">{session.notes}</p>
-                      </div>
-                      <div className="flex items-center gap-1.5 text-xs text-obd-text-muted">
-                        <Calendar size={12} />
-                        {new Date(session.date).toLocaleDateString(i18n.language === "fr" ? "fr-FR" : "en-US", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                      </div>
-                    </button>
-                  ))
-                )}
-              </div>
-            </>
-          )}
-        </div>
+      {loadError !== null && <ReadNotice error={loadError} />}
 
-        {/* Detail panel */}
-        {selected && (
-          <div className="w-80 glass-card p-5 space-y-4 overflow-y-auto">
-            <div>
-              <h3 className="font-semibold text-obd-text">{selected.vehicle}</h3>
-              <p className="text-xs text-obd-text-muted flex items-center gap-1.5 mt-1">
-                <Calendar size={12} /> {new Date(selected.date).toLocaleDateString(i18n.language === "fr" ? "fr-FR" : "en-US", { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-              </p>
-            </div>
-
-            {/* DTC Codes */}
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">
-                {t("dtc.title")} ({selected.dtcCount})
-              </h4>
-              {selected.dtcCodes && selected.dtcCodes.length > 0 ? (
-                <div className="space-y-1">
-                  {selected.dtcCodes.map((code) => (
-                    <div key={code} className="px-3 py-2 rounded-lg bg-white/[0.02] text-xs font-mono text-obd-warning">
-                      {code}
-                    </div>
-                  ))}
+      {loadError === null && (
+        <div className="flex flex-1 flex-col gap-4 md:min-h-0 md:flex-row">
+          <div className="glass-card flex min-h-48 flex-1 flex-col overflow-hidden">
+            {count > 0 && (
+              <div className="relative border-b border-obd-border/20 p-3">
+                <Search size={14} className="absolute left-6 top-1/2 -translate-y-1/2 text-obd-text-muted" aria-hidden="true" />
+                <input
+                  type="search"
+                  placeholder={t("common.search")}
+                  aria-label={t("common.search")}
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="input-field w-full pl-9"
+                />
+              </div>
+            )}
+            <div className="flex-1 overflow-y-auto">
+              {visible.length === 0 && (
+                <div className="flex flex-col items-center py-12 text-obd-text-muted">
+                  <FileText size={32} strokeWidth={1} className="mb-3 opacity-40" aria-hidden="true" />
+                  <p className="text-sm">{t(emptyKey)}</p>
                 </div>
-              ) : (
-                <p className="text-xs text-obd-success">{t("dtc.noCode")}</p>
               )}
-            </div>
-
-            {/* Notes */}
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold text-obd-text-secondary uppercase tracking-wider">
-                {t("history.notes")}
-              </h4>
-              <p className="text-sm text-obd-text leading-relaxed">{selected.notes}</p>
-            </div>
-
-            {/* Actions */}
-            <div className="space-y-2 pt-2 border-t border-obd-border/30">
-              <button
-                onClick={() => handleExportOne(selected)}
-                className="btn-accent w-full flex items-center justify-center gap-1.5 text-xs"
-              >
-                <Download size={14} />
-                {t("history.export")}
-              </button>
-              <button
-                onClick={() => setShowDeleteConfirm(selected.id)}
-                className="btn-danger w-full flex items-center justify-center gap-1.5 text-xs"
-              >
-                <Trash2 size={14} />
-                {t("history.delete")}
-              </button>
+              {visible.map((session) => (
+                <button
+                  key={session.id}
+                  onClick={() => setSelectedId(session.id === selectedId ? null : session.id)}
+                  aria-pressed={session.id === selectedId}
+                  className={cn("data-row w-full gap-3 text-left", session.id === selectedId && "bg-obd-accent/5")}
+                >
+                  <FileText size={18} className="flex-shrink-0 text-obd-accent" aria-hidden="true" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-obd-text">{session.vehicle}</span>
+                    <span className="block text-xs text-obd-text-muted">{dateLabel(session)}</span>
+                  </span>
+                  {session.dtcCount !== null && session.dtcCount > 0 && (
+                    <span className="badge-warning">{t("dtc.codeCount", { count: session.dtcCount })}</span>
+                  )}
+                </button>
+              ))}
             </div>
           </div>
-        )}
-      </div>
-
-      {/* Delete Confirm Dialog */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50">
-          <div className="glass-card p-6 max-w-md w-full mx-4 space-y-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-full bg-obd-danger/20 flex items-center justify-center">
-                <AlertTriangle className="text-obd-danger" size={20} />
-              </div>
-              <h3 className="text-lg font-semibold">{t("history.confirmDelete")}</h3>
-            </div>
-            <p className="text-sm text-obd-text-secondary">{t("history.confirmDeleteMsg")}</p>
-            <div className="flex gap-3 justify-end">
-              <button onClick={() => setShowDeleteConfirm(null)} className="btn-ghost">
-                {t("common.cancel")}
-              </button>
-              <button
-                onClick={() => { handleDelete(showDeleteConfirm); setShowDeleteConfirm(null); }}
-                className="btn-danger"
-              >
-                {t("common.confirm")}
-              </button>
-            </div>
-          </div>
+          {selected && (
+            <SessionDetail
+              session={selected}
+              dateLabel={dateLabel(selected)}
+              onExport={() => void handleExport([selected])}
+              onDelete={() => setDeletingId(selected.id)}
+            />
+          )}
         </div>
       )}
 
-      {/* Toast */}
+      {deletingId !== null && (
+        <Dialog role="alertdialog" labelledBy="history-delete-title" onClose={() => setDeletingId(null)}>
+          <h3 id="history-delete-title" className="text-lg font-semibold">{t("history.confirmDelete")}</h3>
+          <p className="text-sm text-obd-text-secondary">{t("history.confirmDeleteMsg")}</p>
+          <div className="flex justify-end gap-3">
+            <button onClick={() => setDeletingId(null)} className="btn-ghost">{t("common.cancel")}</button>
+            <button onClick={() => void handleDelete(deletingId)} className="btn-danger flex items-center gap-1.5">
+              <Trash2 size={14} aria-hidden="true" />
+              {t("history.delete")}
+            </button>
+          </div>
+        </Dialog>
+      )}
       {toast && <Toast message={toast.message} type={toast.type} onDismiss={dismissToast} />}
     </div>
   );

@@ -1,135 +1,121 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Camera, AlertTriangle, Loader2, Download } from "lucide-react";
-import { invoke } from "@tauri-apps/api/core";
-import { escapeCSV } from "@/lib/utils";
-import { devError } from "@/lib/devlog";
-import type { FreezeFrameData } from "@/stores/vehicle";
+import ReadNotice from "@/components/ReadNotice";
+import { Toast } from "@/components/Toast";
+import { useCsvExport } from "@/hooks/useCsvExport";
+import { useToast } from "@/hooks/useToast";
+import { convertValue, formatMeasure, useUnitSystem } from "@/lib/units";
+import { cn } from "@/lib/utils";
+import type { FreezeFrameData, ReadState } from "@/stores/vehicle";
 
 interface FreezeFrameProps {
   data: FreezeFrameData[];
+  readState: ReadState;
   isLoading: boolean;
 }
 
-export default function FreezeFrame({ data, isLoading }: FreezeFrameProps) {
-  const { t, i18n } = useTranslation();
-  const locale = i18n.language === "fr" ? "fr-FR" : "en-US";
+export default function FreezeFrame({ data, readState, isLoading }: FreezeFrameProps) {
+  const { t } = useTranslation();
+  const { system } = useUnitSystem();
+  const { toast, showToast, dismissToast } = useToast();
+  const exportCsv = useCsvExport(showToast);
   const [selectedFrame, setSelectedFrame] = useState(0);
+  const frame = data[selectedFrame] ?? data[0];
 
-  // Clamp selectedFrame when data array shrinks (prevents out-of-bounds blank screen)
-  useEffect(() => {
-    if (selectedFrame >= data.length && data.length > 0) {
-      setSelectedFrame(0);
-    }
-  }, [data.length, selectedFrame]);
-
-  const currentFrame = data[selectedFrame];
-
-  const handleExport = useCallback(async () => {
-    const frame = data[selectedFrame];
-    if (!frame) return;
-    const header = [t("freezeFrame.csvPid"), t("freezeFrame.csvName"), t("freezeFrame.csvValue"), t("freezeFrame.csvUnit")].join(",");
-    const rows = frame.pids.map(p => `${p.pid},${escapeCSV(p.name)},${p.value},${escapeCSV(p.unit)}`);
-    const csv = [header, ...rows].join("\n");
-    try {
-      await invoke("save_csv_file", { filename: `bricarobd_freezeframe_frame${selectedFrame}_${Date.now()}.csv`, content: csv });
-    } catch (e) {
-      devError("ui", `${t("freezeFrame.exportError")}: ${e}`);
-    }
-  }, [data, selectedFrame, t]);
+  const handleExport = () => exportCsv(`bricarobd_freezeframe_${frame.frameNumber}`, [
+    ["Pid", "Name", "Value", "Unit"].map((column) => t(`freezeFrame.csv${column}`)),
+    ...frame.pids.map((pid) => [pid.pid, pid.name, pid.value, pid.unit]),
+  ]);
 
   return (
     <div className="space-y-4">
-      {/* Header */}
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
-          <Camera className="w-5 h-5 text-obd-accent" />
+          <Camera className="h-5 w-5 text-obd-accent" aria-hidden="true" />
           <div>
             <h3 className="text-sm font-semibold text-obd-text">{t("freezeFrame.title")}</h3>
-            <p className="text-xs text-obd-text/50">{t("freezeFrame.subtitle")}</p>
+            <p className="text-xs text-obd-text-muted">{t("freezeFrame.subtitle")}</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {data.length > 0 && currentFrame?.pids.length > 0 && (
-            <button
-              onClick={handleExport}
-              className="p-1.5 rounded-lg bg-obd-success/10 text-obd-success hover:bg-obd-success/20 transition-colors"
-              title={t("common.export")}
-            >
-              <Download className="w-4 h-4" />
+          {frame && frame.pids.length > 0 && (
+            <button onClick={() => void handleExport()} className="btn-ghost flex items-center gap-1.5 text-xs">
+              <Download size={14} aria-hidden="true" />
+              {t("common.export")}
             </button>
           )}
-          {isLoading && <Loader2 className="w-5 h-5 text-obd-accent animate-spin" />}
+          {isLoading && <Loader2 className="h-5 w-5 animate-spin text-obd-accent" aria-hidden="true" />}
         </div>
       </div>
 
-      {data.length === 0 && !isLoading ? (
+      {readState.status === "failed" && <ReadNotice error={readState.error} />}
+
+      {!frame && !isLoading && readState.status !== "failed" && (
         <div className="glass-card p-8 text-center">
-          <Camera className="w-10 h-10 text-obd-text/20 mx-auto mb-3" />
-          <p className="text-sm text-obd-text/50">{t("freezeFrame.noDtcTrigger")}</p>
+          <Camera className="mx-auto mb-3 h-10 w-10 text-obd-text-muted opacity-40" aria-hidden="true" />
+          <p className="text-sm text-obd-text-muted">
+            {t(readState.status === "done" ? "freezeFrame.noDtcTrigger" : "freezeFrame.notRead")}
+          </p>
         </div>
-      ) : data.length > 0 && currentFrame ? (
+      )}
+
+      {frame && (
         <div className="space-y-3">
-          {/* Frame Selector (tabs) - only show if multiple frames */}
           {data.length > 1 && (
             <div className="flex gap-2 border-b border-obd-border/30">
-              {data.map((_, idx) => (
+              {data.map((entry, index) => (
                 <button
-                  key={idx}
-                  onClick={() => setSelectedFrame(idx)}
-                  className={`px-3 py-2 text-xs font-medium border-b-2 transition-colors ${
-                    selectedFrame === idx
-                      ? "border-obd-accent text-obd-accent"
-                      : "border-transparent text-obd-text/50 hover:text-obd-text"
-                  }`}
+                  key={entry.frameNumber}
+                  onClick={() => setSelectedFrame(index)}
+                  aria-pressed={entry === frame}
+                  className={cn(
+                    "border-b-2 px-3 py-2 text-xs font-medium transition-colors",
+                    entry === frame ? "border-obd-accent text-obd-accent" : "border-transparent text-obd-text-muted hover:text-obd-text",
+                  )}
                 >
-                  {t("freezeFrame.frame", { n: idx + 1 })}
+                  {t("freezeFrame.frame", { n: index + 1 })}
                 </button>
               ))}
             </div>
           )}
 
-          {/* DTC Badge */}
-          <div className="glass-card p-3 flex items-center gap-3">
-            <AlertTriangle className="w-4 h-4 text-obd-danger" />
-            <span className="text-xs text-obd-text/60">{t("freezeFrame.triggeredBy")}</span>
-            <span className="px-2 py-0.5 text-xs font-mono font-bold rounded bg-obd-danger/20 text-obd-danger border border-obd-danger/20">
-              {currentFrame.dtcCode}
-            </span>
+          <div className="glass-card flex items-center gap-3 p-3">
+            <AlertTriangle className="h-4 w-4 text-obd-danger" aria-hidden="true" />
+            <span className="text-xs text-obd-text-muted">{t("freezeFrame.triggeredBy")}</span>
+            <span className="badge-danger font-mono font-bold">{frame.dtcCode}</span>
           </div>
 
-          {/* PIDs Table */}
-          {currentFrame.pids.length > 0 ? (
+          {frame.pids.length > 0 ? (
             <div className="glass-card overflow-hidden">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-obd-border/30">
-                    <th className="text-left p-2.5 text-obd-text/60 font-medium">{t("freezeFrame.parameter")}</th>
-                    <th className="text-right p-2.5 text-obd-text/60 font-medium">{t("freezeFrame.value")}</th>
+                  <tr className="border-b border-obd-border/30 text-obd-text-muted">
+                    <th scope="col" className="p-2.5 text-left font-medium">{t("freezeFrame.parameter")}</th>
+                    <th scope="col" className="p-2.5 text-right font-medium">{t("freezeFrame.value")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {currentFrame.pids.map((pid) => (
-                    <tr key={pid.pid} className="border-b border-obd-border/10">
-                      <td className="p-2.5 text-obd-text">{pid.name}</td>
-                      <td className="p-2.5 text-right font-mono text-obd-text">
-                        {pid.value.toLocaleString(locale, { minimumFractionDigits: pid.unit === "RPM" ? 0 : 1, maximumFractionDigits: pid.unit === "RPM" ? 0 : 1 })} <span className="text-obd-text/40">{pid.unit}</span>
-                      </td>
-                    </tr>
-                  ))}
+                  {frame.pids.map((pid) => {
+                    const shown = convertValue(pid.value, pid.unit, system);
+                    return (
+                      <tr key={pid.pid} className="border-b border-obd-border/10">
+                        <td className="p-2.5 text-obd-text">{pid.name}</td>
+                        <td className="p-2.5 text-right font-mono text-obd-text">
+                          {formatMeasure(shown.value, shown.unit)} <span className="text-obd-text-muted">{shown.unit}</span>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
           ) : (
-            <div className="glass-card p-4 text-center">
-              <p className="text-xs text-obd-text/50">{t("freezeFrame.noFrameData")}</p>
-            </div>
+            <p className="glass-card p-4 text-center text-xs text-obd-text-muted">{t("freezeFrame.noFrameData")}</p>
           )}
-
-          {/* Explanation */}
-          <p className="text-[10px] text-obd-text/30 italic px-1">{t("freezeFrame.capturedAt")}</p>
         </div>
-      ) : null}
+      )}
+      {toast && <Toast message={toast.message} type={toast.type} onDismiss={dismissToast} />}
     </div>
   );
 }

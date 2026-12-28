@@ -6,7 +6,7 @@ import "./styles/globals.css";
 import "./lib/i18n";
 import { devInfo } from "@/lib/devlog";
 
-devInfo("ui", "BricarOBD v2.0 starting...");
+devInfo("ui", "BricarOBD starting...");
 
 const isDevConsole = window.location.hash === "#/devconsole";
 

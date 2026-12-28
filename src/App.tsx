@@ -6,241 +6,139 @@ import ErrorBoundary from "@/components/ErrorBoundary";
 import Sidebar from "@/components/layout/Sidebar";
 import StatusBar from "@/components/layout/StatusBar";
 import PageRouter from "@/components/layout/PageRouter";
-import { useConnectionStore, type VehicleInfo } from "@/stores/connection";
+import { useConnectionStore } from "@/stores/connection";
 import DevConsole from "@/components/DevConsole";
 import { useVehicleData } from "@/stores/vehicle";
-import type { DtcCode, EcuInfo } from "@/stores/vehicle";
+import type { EcuInfo } from "@/stores/vehicle";
 import { buildDemoEcus } from "@/stores/vehicleDemoData";
 import { devInfo, devError } from "@/lib/devlog";
-import { useThemeStore, setThemeMode, type ThemeMode } from "@/stores/theme";
+import { useThemeStore } from "@/stores/theme";
 import { useToast } from "@/hooks/useToast";
 import { useConnectionEffects } from "@/hooks/useConnectionEffects";
 import { useAutoUpdate } from "@/hooks/useAutoUpdate";
+import { useDtcActions } from "@/hooks/useDtcActions";
+import { useRecording } from "@/hooks/useRecording";
+import { useSessionRecorder } from "@/hooks/useSessionRecorder";
+import { useSettingsSync } from "@/hooks/useSettingsSync";
 import { Toast } from "@/components/Toast";
 import UpdateBanner from "@/components/UpdateBanner";
 import CatalogGate from "@/components/CatalogGate";
 
-function MainApp() {
-  const { t, i18n } = useTranslation();
+const PAGES = ["connection", "dashboard", "liveData", "dtc", "ecuInfo", "monitors", "history", "advanced"];
+
+/** Current page. Follows the connection once, then leaves the choice to the user. */
+function usePages(isConnected: boolean, isReady: boolean) {
   const [activePage, setActivePage] = useState("connection");
-  const [isReading, setIsReading] = useState(false);
-  const [isEcuScanning, setIsEcuScanning] = useState(false);
-  const [isClearing, setIsClearing] = useState(false);
-  const [showDevConsole, setShowDevConsole] = useState(false);
-  const { toast: toastMessage, showToast, dismissToast } = useToast();
-  const connection = useConnectionStore();
-  const vehicle = useVehicleData();
-  const { scanPorts, setBaudRate, updateVehicle, status: connectionStatus, vehicle: connectionVehicle } = connection;
-  const { setDbStats, setEcus } = vehicle;
-  const { mode: themeMode } = useThemeStore();
-  const autoUpdate = useAutoUpdate();
-  const vehicleActions = useMemo(
-    () => ({
-      startDemoPolling: vehicle.startDemoPolling,
-      startRealPolling: vehicle.startRealPolling,
-      stopPolling: vehicle.stopPolling,
-      setDtcs: vehicle.setDtcs,
-      setMonitors: vehicle.setMonitors,
-      setEcus: vehicle.setEcus,
-      setVehicleOps: vehicle.setVehicleOps,
-      setVehicleWriteOps: vehicle.setVehicleWriteOps,
-    }),
-    [
-      vehicle.startDemoPolling,
-      vehicle.startRealPolling,
-      vehicle.stopPolling,
-      vehicle.setDtcs,
-      vehicle.setMonitors,
-      vehicle.setEcus,
-      vehicle.setVehicleOps,
-      vehicle.setVehicleWriteOps,
-    ],
+  const wasReadyRef = useRef(false);
+
+  useEffect(() => {
+    if (!isConnected) setActivePage("connection");
+    else if (isReady && !wasReadyRef.current) setActivePage("dashboard");
+    wasReadyRef.current = isReady;
+  }, [isConnected, isReady]);
+
+  const navigate = useCallback(
+    (page: string) => {
+      const isOpen = page === "connection" || isReady || (page === "advanced" && isConnected);
+      if (isOpen) setActivePage(page);
+    },
+    [isConnected, isReady],
   );
 
-  const { discoveryProgress, isDiscoveryComplete, hasVinCache, setHasVinCache, setIsDiscoveryComplete } =
-    useConnectionEffects(connection.status, connection.vehicle, vehicleActions, i18n.language, showToast, t);
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // `code` stays the same when Alt changes the typed character, as on macOS.
+      const page = e.altKey && !e.ctrlKey ? PAGES[Number(/^Digit(\d)$/.exec(e.code)?.[1]) - 1] : undefined;
+      if (!page) return;
+      e.preventDefault();
+      navigate(page);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [navigate]);
 
-  // Refs for values read in effects but that shouldn't trigger re-runs
-  const dtcsRef = useRef(vehicle.dtcs);
-  const vehicleRef = useRef(connection.vehicle);
+  return { activePage, navigate };
+}
+
+function MainApp() {
+  const { t, i18n } = useTranslation();
+  const [isEcuScanning, setIsEcuScanning] = useState(false);
+  const [showDevConsole, setShowDevConsole] = useState(false);
+  const { toast, showToast, dismissToast } = useToast();
+  const connection = useConnectionStore();
+  const vehicle = useVehicleData();
+  const { mode: themeMode } = useThemeStore();
+  const autoUpdate = useAutoUpdate();
+  const { scanPorts, setBaudRate, updateVehicle, status, vehicle: vehicleInfo } = connection;
+  const {
+    setDbStats, setEcus, setDtcs, failDtcRead, clearDemoDtcs, setMonitors, failMonitorsRead,
+    startDemoPolling, startRealPolling, stopPolling, beginVehicle,
+  } = vehicle;
+
+  const vehicleActions = useMemo(
+    () => ({
+      startDemoPolling, startRealPolling, stopPolling, beginVehicle, setDtcs, failDtcRead, setMonitors, failMonitorsRead, setEcus,
+    }),
+    [startDemoPolling, startRealPolling, stopPolling, beginVehicle, setDtcs, failDtcRead, setMonitors, failMonitorsRead, setEcus],
+  );
+
+  const { discoveryProgress, isDiscoveryComplete, hasVinCache, setHasVinCache } =
+    useConnectionEffects(status, vehicleInfo, vehicleActions, i18n.language, showToast, t);
+
+  const vin = vehicleInfo?.vin ?? "";
+  const isDemo = status === "demo";
+  const isConnected = isDemo || status === "connected";
+  const canNavigate = isDemo || (status === "connected" && vin !== "" && isDiscoveryComplete);
+  const { activePage, navigate } = usePages(isConnected, canNavigate);
+
+  useSettingsSync(i18n, connection.baudRate, setBaudRate, themeMode);
+  useSessionRecorder(status, vehicleInfo, vehicle.dtcs, vehicle.dtcRead);
+  const recording = useRecording(vehicle.pidData, isConnected, showToast);
+  const dtcActions = useDtcActions({
+    isDemo, vin, language: i18n.language, setDtcs, failDtcRead, clearDemoDtcs, showToast, t,
+  });
 
   useEffect(() => {
-    dtcsRef.current = vehicle.dtcs;
-    vehicleRef.current = connection.vehicle;
-  }, [vehicle.dtcs, connection.vehicle]);
-
-  const hasVin = !!connection.vehicle?.vin;
-  const isDemo = connection.status === "demo";
-  const canNavigate = isDemo || (connection.status === "connected" && hasVin && isDiscoveryComplete);
-  const isConnected = connection.status === "connected" || connection.status === "demo";
-
-  // App mount
-  useEffect(() => {
-    devInfo("ui", "App mounted");
-    scanPorts();
+    void scanPorts();
   }, [scanPorts]);
 
-  // Load DB stats on mount
   useEffect(() => {
     let cancelled = false;
     invoke<{ operations: number; profiles: number; ecus: number }>("get_database_stats")
       .then((stats) => {
-        if (cancelled) return;
-        devInfo("ui", "DB loaded: " + JSON.stringify(stats));
-        setDbStats(stats);
+        if (!cancelled) setDbStats(stats);
       })
-      .catch(() => {});
+      .catch((e) => devError("ui", `Database stats: ${String(e)}`));
     return () => {
       cancelled = true;
     };
   }, [setDbStats]);
 
-  // Load settings on mount
-  useEffect(() => {
-    let cancelled = false;
-    invoke<{ language: string; defaultBaudRate: number; theme: string }>("get_settings")
-      .then((settings) => {
-        if (cancelled) return;
-        if (settings.language && settings.language !== i18n.language) {
-          i18n.changeLanguage(settings.language);
-        }
-        if (settings.defaultBaudRate) {
-          setBaudRate(settings.defaultBaudRate);
-        }
-        if (settings.theme && ["system", "dark", "light"].includes(settings.theme)) {
-          setThemeMode(settings.theme as ThemeMode);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [i18n, setBaudRate]);
-
-  // Sync language with Rust backend
-  useEffect(() => {
-    invoke("set_language", { lang: i18n.language }).catch(() => {});
-  }, [i18n.language]);
-
-  // Persist settings when language, baud rate, or theme changes
-  useEffect(() => {
-    invoke("save_settings", {
-      settings: { language: i18n.language, defaultBaudRate: connection.baudRate, theme: themeMode },
-    }).catch(() => {});
-  }, [i18n.language, connection.baudRate, themeMode]);
-
-  // Navigate based on connection status
-  const handleNavigate = useCallback(
-    (page: string) => {
-      if (!canNavigate && page !== "connection" && page !== "advanced") {
-        devInfo("ui", "Navigation blocked: not ready");
-        return;
-      }
-      devInfo("ui", "Navigate: " + page);
-      setActivePage(page);
-    },
-    [canNavigate],
-  );
-
-  // Keyboard shortcuts for tab navigation
-  useEffect(() => {
-    const pages = ["connection", "dashboard", "liveData", "dtc", "ecuInfo", "monitors", "history", "advanced"];
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.altKey) {
-        const num = parseInt(e.key);
-        if (num >= 1 && num <= 8) {
-          e.preventDefault();
-          const page = pages[num - 1];
-          if (page === "connection" || page === "advanced" || canNavigate) {
-            handleNavigate(page);
-          }
-        }
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [canNavigate, handleNavigate]);
-
-  useEffect(() => {
-    if (isConnected && activePage === "connection" && canNavigate) {
-      setActivePage("dashboard");
-    } else if (!isConnected && activePage !== "connection") {
-      setIsReading(false);
-      const lastVehicle = vehicleRef.current;
-      if (lastVehicle) {
-        const currentDtcs = dtcsRef.current;
-        invoke("save_session_cmd", {
-          vin: lastVehicle.vin,
-          make: lastVehicle.make,
-          model: lastVehicle.model,
-          dtcCount: currentDtcs.length,
-          notes: currentDtcs.map((d) => d.code).join(", ") || t("dtc.noCode"),
-          data: "",
-        }).catch(() => {});
-      }
-      setActivePage("connection");
-    }
-  }, [isConnected, canNavigate, activePage, t]);
-
-  const handleReadAll = async () => {
-    setIsReading(true);
+  const handleClearCache = useCallback(async () => {
     try {
-      const codes = await invoke<DtcCode[]>("read_all_dtcs", { lang: i18n.language });
-      vehicle.setDtcs(codes);
-    } catch (e) {
-      devError("ui", "Read DTCs failed: " + String(e));
-    }
-    setIsReading(false);
-  };
-
-  const handleClearAll = async () => {
-    setIsClearing(true);
-    try {
-      const result = await invoke<string>("clear_dtcs", { confirmed: true });
-      vehicle.clearAllDtcs();
-      if (result === "PARTIAL") {
-        showToast(t("dtc.clearPartial"), "error");
-      } else {
-        showToast(t("dtc.clearSuccess"));
-      }
+      await invoke("clear_vin_cache", { vin });
+      setHasVinCache(false);
+      showToast(t("connection.cacheCleared"));
     } catch (e) {
       showToast(String(e), "error");
     }
-    setIsClearing(false);
-  };
-
-  const onClearCache = useCallback(async () => {
-    try {
-      await invoke("clear_vin_cache", { vin: connection.vehicle?.vin });
-      setHasVinCache(false);
-    } catch (e) {
-      devError("ui", "Clear cache error: " + String(e));
-    }
-  }, [connection.vehicle?.vin, setHasVinCache]);
-
-  const onVehicleUpdate = useCallback(
-    (info: VehicleInfo) => {
-      updateVehicle(info);
-      if (connectionStatus === "connected") {
-        setIsDiscoveryComplete(false);
-      }
-    },
-    [connectionStatus, setIsDiscoveryComplete, updateVehicle],
-  );
+  }, [vin, setHasVinCache, showToast, t]);
 
   const handleToggleDevConsole = useCallback(async () => {
     try {
+      const existing = await WebviewWindow.getByLabel("dev-console");
+      if (existing) {
+        await existing.setFocus();
+        return;
+      }
       const webview = new WebviewWindow("dev-console", {
         url: "#/devconsole",
         title: "BricarOBD — Dev Console",
         width: 1200,
         height: 600,
       });
-      const unlisten = await webview.once("tauri://error", () => {
-        setShowDevConsole((prev) => !prev);
-      });
-      // unlisten is auto-cleaned when webview closes; no manual cleanup needed
-      void unlisten;
+      // Phones have a single window: show the console inside this one.
+      await webview.once("tauri://error", () => setShowDevConsole((prev) => !prev));
     } catch {
       setShowDevConsole((prev) => !prev);
     }
@@ -249,33 +147,30 @@ function MainApp() {
   const handleEcuScan = useCallback(async () => {
     setIsEcuScanning(true);
     try {
-      if (connectionStatus === "demo") {
-        setEcus(buildDemoEcus(t));
-      } else {
-        const ecus = await invoke<EcuInfo[]>("scan_ecus", {
-          manufacturer: connectionVehicle?.make || "",
-        });
-        setEcus(ecus);
-      }
+      setEcus(isDemo
+        ? buildDemoEcus(t)
+        : await invoke<EcuInfo[]>("scan_ecus", { manufacturer: vehicleInfo?.make ?? "" }));
     } catch (e) {
       devInfo("ui", "ECU scan error: " + String(e));
+      showToast(String(e), "error");
+    } finally {
+      setIsEcuScanning(false);
     }
-    setIsEcuScanning(false);
-  }, [connectionStatus, connectionVehicle?.make, setEcus, t]);
+  }, [isDemo, vehicleInfo?.make, setEcus, showToast, t]);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-obd-bg">
       <Sidebar
         activePage={activePage}
-        onNavigate={handleNavigate}
-        connectionStatus={connection.status}
+        onNavigate={navigate}
+        connectionStatus={status}
         canNavigate={canNavigate}
         discoveryProgress={discoveryProgress}
-        hasVin={hasVin}
+        hasVin={vin !== ""}
         onToggleDevConsole={handleToggleDevConsole}
         dtcCount={vehicle.dtcs.length}
       />
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden pt-14 md:pt-0">
         <UpdateBanner
           state={autoUpdate.state}
           onDownload={autoUpdate.downloadAndInstall}
@@ -286,22 +181,20 @@ function MainApp() {
             activePage={activePage}
             connection={connection}
             vehicle={vehicle}
+            recording={recording}
             discoveryProgress={discoveryProgress}
             isDiscoveryComplete={isDiscoveryComplete}
             hasVinCache={hasVinCache}
-            onClearCache={onClearCache}
-            onVehicleUpdate={onVehicleUpdate}
-            onReadAll={handleReadAll}
-            onClearAll={handleClearAll}
-            isReading={isReading}
-            isClearing={isClearing}
+            onClearCache={handleClearCache}
+            onVehicleUpdate={updateVehicle}
+            dtcActions={dtcActions}
             isEcuScanning={isEcuScanning}
             onEcuScan={handleEcuScan}
           />
         </main>
-        <StatusBar status={connection.status} vehicle={connection.vehicle} isPolling={vehicle.isPolling} />
+        <StatusBar status={status} vehicle={vehicleInfo} isPolling={vehicle.isPolling} />
       </div>
-      {toastMessage && <Toast message={toastMessage.message} type={toastMessage.type} onDismiss={dismissToast} />}
+      {toast && <Toast message={toast.message} type={toast.type} onDismiss={dismissToast} />}
       {showDevConsole && <DevConsole isStandalone={false} onClose={() => setShowDevConsole(false)} />}
     </div>
   );

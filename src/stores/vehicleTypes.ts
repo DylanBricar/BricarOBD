@@ -1,3 +1,8 @@
+export interface PidSample {
+  time: number;
+  value: number;
+}
+
 export interface PidValue {
   pid: number;
   name: string;
@@ -7,6 +12,7 @@ export interface PidValue {
   max: number;
   history: number[];
   timestamp: number;
+  samples?: PidSample[];
 }
 
 export interface DtcCode {
@@ -21,8 +27,15 @@ export interface DtcCode {
   ecuContext?: string;
 }
 
+/** Result of the last read: an empty list only means "no code" when it is "done". */
+export interface ReadState {
+  status: "unread" | "done" | "failed";
+  error?: string;
+}
+
 export interface DtcHistoryEntry extends DtcCode {
   seenAt: number;
+  vin?: string;
 }
 
 export interface EcuInfo {
@@ -46,8 +59,8 @@ export interface Mode06Result {
   name: string;
   unit: string;
   testValue: number;
-  minLimit: number;
-  maxLimit: number;
+  minLimit: number | null;
+  maxLimit: number | null;
   passed: boolean;
 }
 
@@ -55,12 +68,4 @@ export interface FreezeFrameData {
   dtcCode: string;
   frameNumber: number;
   pids: PidValue[];
-}
-
-export interface VehicleOperation {
-  [key: string]: unknown;
-}
-
-export interface WriteOperation {
-  [key: string]: unknown;
 }

@@ -60,3 +60,16 @@ export function useUnitSystem() {
   const system = useSyncExternalStore(subscribe, getSnapshot);
   return { system };
 }
+
+const WHOLE_UNITS = new Set(["RPM", "km/h", "mph", "°C", "°F", "km", "mi", "min", "s", "count", "enum"]);
+const FINE_UNITS = new Set(["λ", "ratio"]);
+
+/** Decimals that make sense for a unit: rich or lean is read in hundredths of λ. */
+export function decimalsFor(unit: string): number {
+  if (WHOLE_UNITS.has(unit)) return 0;
+  return FINE_UNITS.has(unit) ? 3 : 1;
+}
+
+export function formatMeasure(value: number, unit: string): string {
+  return value.toFixed(decimalsFor(unit));
+}

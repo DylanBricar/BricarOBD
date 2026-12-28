@@ -1,28 +1,35 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { devInfo } from "@/lib/devlog";
+import { devError, devInfo } from "@/lib/devlog";
 import type { ConnectionStatus, VehicleInfo } from "@/stores/connection";
-import type { DtcCode, EcuInfo, MonitorStatus, VehicleOperation, WriteOperation } from "@/stores/vehicle";
+import type { DtcCode, EcuInfo, MonitorStatus } from "@/stores/vehicle";
 
-interface VehicleActions {
-  startDemoPolling: (intervalMs?: number) => void;
-  startRealPolling: (intervalMs?: number, manufacturer?: string, skipEcuScan?: boolean) => void;
+export interface VehicleActions {
+  startDemoPolling: () => void;
+  startRealPolling: (intervalMs?: number, manufacturer?: string) => void;
   stopPolling: () => void;
-  setDtcs: (dtcs: DtcCode[]) => void;
+  beginVehicle: (vin: string) => void;
+  setDtcs: (dtcs: DtcCode[], vin: string) => void;
+  failDtcRead: (error: string) => void;
   setMonitors: (monitors: MonitorStatus[]) => void;
+  failMonitorsRead: (error: string) => void;
   setEcus: (ecus: EcuInfo[]) => void;
-  setVehicleOps: (ops: VehicleOperation[]) => void;
-  setVehicleWriteOps: (ops: WriteOperation[]) => void;
 }
 
-interface UseConnectionEffectsReturn {
-  discoveryProgress: number;
-  isDiscoveryComplete: boolean;
-  hasVinCache: boolean;
-  setHasVinCache: (value: boolean) => void;
-  setIsDiscoveryComplete: (value: boolean) => void;
+interface DiscoveryResult {
+  standardPids: number;
+  manufacturerDids: number;
+  fromCache?: boolean;
+  complete?: boolean;
+  error?: string;
 }
 
+const POLL_INTERVAL_MS = 1000;
+const DISCOVERY_RETRY_MS = 5_000;
+/** Share of the analysis that is over after each step. */
+const PROGRESS = { started: 5, dtcs: 25, ecus: 60, monitors: 70, partial: 90, complete: 100 };
+
+/** Reads a new vehicle once, then starts the live values. */
 export function useConnectionEffects(
   status: ConnectionStatus,
   vehicle: VehicleInfo | null,
@@ -30,141 +37,86 @@ export function useConnectionEffects(
   language: string,
   showToast: (message: string) => void,
   t: (key: string) => string,
-): UseConnectionEffectsReturn {
+) {
   const [discoveryProgress, setDiscoveryProgress] = useState(0);
   const [isDiscoveryComplete, setIsDiscoveryComplete] = useState(false);
   const [hasVinCache, setHasVinCache] = useState(false);
-  const discoveryPollRef = useRef<number | null>(null);
-  const progressIntervalRef = useRef<number | null>(null);
   const tRef = useRef(t);
   const langRef = useRef(language);
+  const make = vehicle?.make ?? "";
+  const vin = vehicle?.vin ?? "";
 
   useEffect(() => {
     tRef.current = t;
     langRef.current = language;
   }, [t, language]);
 
-  const handleClearDiscoveryTimeout = useCallback(() => {
-    if (discoveryPollRef.current) clearTimeout(discoveryPollRef.current);
-    if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
-  }, []);
-
   useEffect(() => {
     let cancelled = false;
+    let retryTimer: number | undefined;
     devInfo("ui", "Connection: " + status);
 
-    handleClearDiscoveryTimeout();
+    /** One failed read must not prevent the next ones. */
+    const read = async <T>(command: string, args: Record<string, unknown>, onDone: (value: T) => void, onError?: (error: string) => void) => {
+      if (cancelled) return;
+      try {
+        const value = await invoke<T>(command, args);
+        if (!cancelled) onDone(value);
+      } catch (e) {
+        if (cancelled) return;
+        devError("ui", `${command} failed: ${String(e)}`);
+        onError?.(String(e));
+      }
+    };
+
+    const readBaseline = async () => {
+      await read<DtcCode[]>("read_all_dtcs", { lang: langRef.current },
+        (codes) => vehicleActions.setDtcs(codes, vin), vehicleActions.failDtcRead);
+      if (!cancelled) setDiscoveryProgress(PROGRESS.dtcs);
+      await read<EcuInfo[]>("scan_ecus", { manufacturer: make }, vehicleActions.setEcus);
+      if (!cancelled) setDiscoveryProgress(PROGRESS.ecus);
+      await read<MonitorStatus[]>("get_monitors", {}, vehicleActions.setMonitors, vehicleActions.failMonitorsRead);
+      if (!cancelled) setDiscoveryProgress(PROGRESS.monitors);
+    };
+
+    const discover = async () => {
+      let complete = false;
+      await read<DiscoveryResult>("discover_vehicle_params", { manufacturer: make, vin }, (result) => {
+        devInfo("ui", `Discovery: ${result.standardPids} PIDs + ${result.manufacturerDids} DIDs`);
+        complete = result.complete !== false;
+        setHasVinCache(Boolean(result.fromCache || complete));
+      });
+      if (cancelled) return;
+      setDiscoveryProgress(complete ? PROGRESS.complete : PROGRESS.partial);
+      setIsDiscoveryComplete(complete);
+      if (complete) showToast(tRef.current("connection.analysisComplete"));
+      else retryTimer = window.setTimeout(() => void discover(), DISCOVERY_RETRY_MS);
+      vehicleActions.startRealPolling(POLL_INTERVAL_MS, make);
+    };
 
     if (status === "demo") {
-      devInfo("ui", "Demo polling started");
       setIsDiscoveryComplete(true);
-      if (!cancelled) invoke("discover_vehicle_params", { manufacturer: "Peugeot", vin: "" }).catch(() => {});
+      void read("discover_vehicle_params", { manufacturer: "Peugeot", vin: "" }, () => {});
       vehicleActions.startDemoPolling();
     } else if (status === "connected") {
       setIsDiscoveryComplete(false);
-      const make = vehicle?.make || "";
-      devInfo("ui", "Starting vehicle discovery for " + make);
-      vehicleActions.stopPolling();
-
-      // Simulate progressive loading while waiting for discovery
-      let simulatedProgress = 5;
-      setDiscoveryProgress(simulatedProgress);
-      const progressInterval = window.setInterval(() => {
-        if (simulatedProgress < 90) {
-          simulatedProgress += Math.random() * 8 + 2;
-          if (simulatedProgress > 90) simulatedProgress = 90;
-          setDiscoveryProgress(Math.round(simulatedProgress));
-        }
-      }, 600);
-      progressIntervalRef.current = progressInterval;
-
-      const bootstrapDiagnostics = async (includeBaseline: boolean): Promise<void> => {
-        try {
-          if (includeBaseline) {
-            const codes = await invoke<DtcCode[]>("read_all_dtcs", { lang: langRef.current });
-            if (cancelled) return;
-            devInfo("ui", "DTCs loaded: " + codes.length);
-            vehicleActions.setDtcs(codes);
-
-            const ecus = await invoke<EcuInfo[]>("scan_ecus", { manufacturer: make });
-            if (cancelled) return;
-            vehicleActions.setEcus(ecus);
-
-            const monitors = await invoke<MonitorStatus[]>("get_monitors");
-            if (cancelled) return;
-            vehicleActions.setMonitors(monitors);
-          }
-
-          const result = await invoke<{
-            standardPids: number;
-            manufacturerDids: number;
-            fromCache?: boolean;
-            complete?: boolean;
-            error?: string;
-          }>("discover_vehicle_params", { manufacturer: make, vin: vehicle?.vin || "" });
-          if (cancelled) return;
-          devInfo("ui", `Discovery: ${result.standardPids} PIDs + ${result.manufacturerDids} DIDs`);
-          clearInterval(progressInterval);
-          progressIntervalRef.current = null;
-          const complete = result.complete !== false;
-          setDiscoveryProgress(complete ? 100 : 90);
-          setIsDiscoveryComplete(complete);
-          setHasVinCache(Boolean(result.fromCache || complete));
-          if (discoveryPollRef.current) clearTimeout(discoveryPollRef.current);
-          if (complete) {
-            showToast(tRef.current("connection.analysisComplete"));
-          } else {
-            devInfo("ui", "Discovery incomplete: " + (result.error || "unknown error"));
-            discoveryPollRef.current = window.setTimeout(() => {
-              if (!cancelled) void bootstrapDiagnostics(false);
-            }, 5_000);
-          }
-          vehicleActions.startRealPolling(1000, make, true);
-        } catch (e) {
-          if (cancelled) return;
-          devInfo("ui", "Discovery failed: " + String(e));
-          clearInterval(progressInterval);
-          progressIntervalRef.current = null;
-          setDiscoveryProgress(90);
-          setIsDiscoveryComplete(false);
-          discoveryPollRef.current = window.setTimeout(() => {
-            if (!cancelled) void bootstrapDiagnostics(false);
-          }, 5_000);
-          vehicleActions.startRealPolling(1000, make, true);
-        }
-      };
-      void bootstrapDiagnostics(true);
-
-      const vehicleMake = vehicle?.make || "";
-      invoke<VehicleOperation[]>("get_vehicle_operations", { vehicle: vehicleMake, limit: 500 })
-        .then(ops => {
-          if (cancelled) return;
-          devInfo("ui", "Vehicle ops: " + ops.length);
-          vehicleActions.setVehicleOps(ops);
-        })
-        .catch(() => {});
-      invoke<WriteOperation[]>("get_write_operations", { ecuName: "%", vehicle: vehicleMake })
-        .then(ops => { if (!cancelled) vehicleActions.setVehicleWriteOps(ops); })
-        .catch(() => {});
-    } else if (status === "disconnected") {
+      setDiscoveryProgress(PROGRESS.started);
+      vehicleActions.beginVehicle(vin);
+      void readBaseline().then(() => {
+        if (!cancelled) return discover();
+      });
+    } else {
       vehicleActions.stopPolling();
       setIsDiscoveryComplete(false);
       setDiscoveryProgress(0);
       setHasVinCache(false);
-      handleClearDiscoveryTimeout();
     }
 
     return () => {
       cancelled = true;
-      handleClearDiscoveryTimeout();
+      window.clearTimeout(retryTimer);
     };
-  }, [status, vehicle?.make, vehicle?.vin, vehicleActions, showToast, handleClearDiscoveryTimeout]);
+  }, [status, make, vin, vehicleActions, showToast]);
 
-  return {
-    discoveryProgress,
-    isDiscoveryComplete,
-    hasVinCache,
-    setHasVinCache,
-    setIsDiscoveryComplete,
-  };
+  return { discoveryProgress, isDiscoveryComplete, hasVinCache, setHasVinCache };
 }

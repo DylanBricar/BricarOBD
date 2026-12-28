@@ -1,4 +1,4 @@
-import type { DtcCode, EcuInfo, MonitorStatus } from "./vehicleTypes";
+import type { DtcCode, DtcHistoryEntry, EcuInfo, MonitorStatus } from "./vehicleTypes";
 
 export const DEMO_DTC_KEYS = [
   {
@@ -33,6 +33,23 @@ export function buildDemoDtcs(t: (key: string) => string): DtcCode[] {
     causes: d.causeKeys.map((k) => t(k)),
     quickCheck: t(d.quickCheckKey),
     difficulty: d.difficulty,
+  }));
+}
+
+const DAY_MS = 86_400_000;
+
+/** Codes "seen earlier" on the simulated vehicle; never written to the real history. */
+export function buildDemoHistory(t: (key: string) => string, now: number): DtcHistoryEntry[] {
+  return [
+    { code: "P0171", days: 14 },
+    { code: "P0300", days: 30 },
+  ].map(({ code, days }) => ({
+    code,
+    description: t(`demo.dtc.${code}`),
+    repairTips: t(`demo.dtc.${code}.tips`),
+    status: "active",
+    source: "OBD Mode 03",
+    seenAt: now - days * DAY_MS,
   }));
 }
 

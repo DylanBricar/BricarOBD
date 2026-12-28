@@ -15,31 +15,19 @@ import VehicleInfoCard from "@/components/connection/VehicleInfoCard";
 import { useToast } from "@/hooks/useToast";
 import { useAndroidBridge } from "@/hooks/useAndroidBridge";
 import { Toast } from "@/components/Toast";
-import type { ConnectionStatus, VehicleInfo } from "@/stores/connection";
+import type { useConnectionStore, VehicleInfo } from "@/stores/connection";
 
 function getAndroidUsb(): unknown {
   return (window as unknown as Record<string, unknown>).AndroidUsb ?? null;
 }
 
 interface ConnectionProps {
-  status: ConnectionStatus;
-  port: string;
-  baudRate: number;
-  vehicle: VehicleInfo | null;
-  availablePorts: string[];
-  onConnect: () => void;
-  onDisconnect: () => void;
-  onDemoConnect: () => void;
-  onConnectWifi: (host: string, port: number, bridgeToken?: string) => Promise<void>;
-  onConnectBle?: (deviceName: string) => Promise<void>;
-  onPortChange: (port: string) => void;
-  onBaudRateChange: (baud: number) => void;
-  onScanPorts: () => void;
+  connection: ReturnType<typeof useConnectionStore>;
   discoveryProgress: number;
   isDiscoveryComplete: boolean;
   hasVinCache: boolean;
   onClearCache: () => Promise<void>;
-  onVehicleUpdate?: (vehicle: VehicleInfo) => void;
+  onVehicleUpdate: (vehicle: VehicleInfo) => void;
 }
 
 interface VinHistoryEntry {
@@ -62,29 +50,23 @@ function loadVinHistory(): VinHistoryEntry[] {
 }
 
 function saveVinHistory(entries: VinHistoryEntry[]) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  } catch {
+    // Storage full or disabled: the list lasts until the app is closed.
+  }
 }
 
 export default function Connection({
-  status,
-  port,
-  baudRate,
-  vehicle,
-  availablePorts,
-  onConnect,
-  onDisconnect,
-  onDemoConnect,
-  onConnectWifi,
-  onConnectBle,
-  onPortChange,
-  onBaudRateChange,
-  onScanPorts,
+  connection,
   discoveryProgress,
   isDiscoveryComplete,
   hasVinCache,
   onClearCache,
   onVehicleUpdate,
 }: ConnectionProps) {
+  const { status, vehicle } = connection;
+  const isDemo = status === "demo";
   const { t, i18n } = useTranslation();
   const [manualVin, setManualVin] = useState("");
   const [vinHistory, setVinHistory] = useState<VinHistoryEntry[]>(loadVinHistory);
@@ -93,7 +75,7 @@ export default function Connection({
   const [isAndroid, setIsAndroid] = useState(!!getAndroidUsb());
   const [showTroubleshoot, setShowTroubleshoot] = useState(false);
   const isConnected = status === "connected" || status === "demo";
-  const android = useAndroidBridge(baudRate, onConnectWifi, onConnectBle, onDisconnect, showToast);
+  const android = useAndroidBridge(connection.baudRate, connection.connectWifi, connection.connectBle, showToast);
 
   // Poll for Android bridge injection (may not be ready at first render)
   useEffect(() => {
@@ -149,7 +131,7 @@ export default function Connection({
       setManualVin(vin);
       try {
         const info = await invoke<VehicleInfo>("set_manual_vin", { vin });
-        onVehicleUpdate?.(info);
+        onVehicleUpdate(info);
         showToast(`${t("connection.vin")}: ${info.make || vin} ${info.year || ""}`);
       } catch (e) {
         showToast(String(e), "error");
@@ -159,7 +141,7 @@ export default function Connection({
   );
 
   return (
-    <div className="p-6 space-y-6 animate-slide-in">
+    <div className="p-4 md:p-6 space-y-6 animate-slide-in">
       <div className="flex items-center gap-3">
         <div className="w-10 h-10 rounded-xl bg-obd-accent/10 border border-obd-accent/20 flex items-center justify-center">
           <Plug className="text-obd-accent" size={20} />
@@ -173,14 +155,14 @@ export default function Connection({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Connection Settings */}
         <div className="glass-card p-5 space-y-4">
-          <h3 className="text-sm font-semibold text-obd-text-secondary uppercase tracking-wider">
+          <h3 className="text-sm font-semibold text-obd-text-secondary">
             {t("connection.configuration")}
           </h3>
 
           <ConnectionTypeSelector
             connectionType={connectionType}
             onTypeChange={setConnectionType}
-            isConnected={isConnected}
+            isConnected={isConnected || status === "connecting"}
             isAndroid={isAndroid}
             t={t}
           />
@@ -188,16 +170,16 @@ export default function Connection({
           {/* USB Configuration */}
           {connectionType === "usb" && (
             <UsbConfiguration
-              port={port}
-              baudRate={baudRate}
+              port={connection.port}
+              baudRate={connection.baudRate}
               isConnected={isConnected}
               status={status}
-              availablePorts={availablePorts}
-              onPortChange={onPortChange}
-              onBaudRateChange={onBaudRateChange}
-              onScanPorts={onScanPorts}
-              onConnect={onConnect}
-              onDisconnect={onDisconnect}
+              availablePorts={connection.availablePorts}
+              onPortChange={connection.setPort}
+              onBaudRateChange={connection.setBaudRate}
+              onScanPorts={connection.scanPorts}
+              onConnect={connection.connect}
+              onDisconnect={connection.disconnect}
               t={t}
             />
           )}
@@ -207,7 +189,7 @@ export default function Connection({
             <WiFiSettings
               isConnected={isConnected}
               status={status}
-              onConnectWifi={onConnectWifi}
+              onConnectWifi={connection.connectWifi}
               showToast={showToast}
             />
           )}
@@ -224,8 +206,9 @@ export default function Connection({
               {android.usbDevices.length > 0 && (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-xs text-obd-text-muted">{t("connection.port")}</label>
+                    <label htmlFor="android-usb" className="text-xs text-obd-text-muted">{t("connection.port")}</label>
                     <select
+                      id="android-usb"
                       value={android.selectedUsbDevice}
                       onChange={(e) => android.setSelectedUsbDevice(e.target.value)}
                       className="input-field appearance-none"
@@ -265,8 +248,9 @@ export default function Connection({
               {android.bleDevices.length > 0 && (
                 <>
                   <div className="space-y-1.5">
-                    <label className="text-xs text-obd-text-muted">{t("connection.bleDevice")}</label>
+                    <label htmlFor="android-ble" className="text-xs text-obd-text-muted">{t("connection.bleDevice")}</label>
                     <select
+                      id="android-ble"
                       value={android.selectedBleDevice}
                       onChange={(e) => android.setSelectedBleDevice(e.target.value)}
                       className="input-field appearance-none"
@@ -296,7 +280,7 @@ export default function Connection({
 
           {connectionType === "wifi" && isConnected && (
             <div className="flex gap-3 pt-2">
-              <button onClick={onDisconnect} className="btn-danger flex-1 flex items-center justify-center gap-2">
+              <button onClick={connection.disconnect} className="btn-danger flex-1 flex items-center justify-center gap-2">
                 <Wifi size={16} />
                 {t("connection.disconnect")}
               </button>
@@ -305,7 +289,7 @@ export default function Connection({
           {connectionType === "usb_android" && isConnected && (
             <div className="flex gap-3 pt-2">
               <button
-                onClick={android.handleDisconnectUsb}
+                onClick={connection.disconnect}
                 className="btn-danger flex-1 flex items-center justify-center gap-2"
               >
                 <Plug size={16} />
@@ -316,7 +300,7 @@ export default function Connection({
           {connectionType === "ble" && isConnected && (
             <div className="flex gap-3 pt-2">
               <button
-                onClick={android.handleDisconnectBle}
+                onClick={connection.disconnect}
                 className="btn-danger flex-1 flex items-center justify-center gap-2"
               >
                 <Bluetooth size={16} />
@@ -325,7 +309,7 @@ export default function Connection({
             </div>
           )}
 
-          <DemoModeButton isConnected={isConnected} onClick={onDemoConnect} t={t} />
+          <DemoModeButton isConnected={isConnected || status === "connecting"} onClick={connection.connectDemo} t={t} />
 
           <DiscoveryStatus
             discoveryProgress={discoveryProgress}
@@ -342,13 +326,14 @@ export default function Connection({
             value={manualVin}
             onChange={setManualVin}
             onVehicleUpdate={onVehicleUpdate}
+            disabled={isDemo}
             showToast={showToast}
           />
         </div>
 
         {/* Right column: Vehicle Info + VIN History */}
         <div className="space-y-6">
-          <VehicleInfoCard vehicle={vehicle} status={status} t={t} />
+          <VehicleInfoCard vehicle={vehicle} status={status} error={connection.error} t={t} />
 
           {/* VIN History */}
           {vinHistory.length > 0 && (
@@ -356,8 +341,9 @@ export default function Connection({
               vinHistory={vinHistory}
               onSelectVin={handleVinHistorySelect}
               onRemoveFromHistory={removeFromHistory}
-              onCacheCleared={() => showToast(t("connection.clearCache"))}
-              isClearing={false}
+              onCacheCleared={() => showToast(t("connection.cacheCleared"))}
+              onError={(message) => showToast(message, "error")}
+              isDisabled={isDemo}
               t={t}
               language={i18n.language}
             />

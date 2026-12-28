@@ -10,7 +10,8 @@ export function clamp(value: number, min: number, max: number): number {
 }
 
 export function escapeCSV(value: string | number): string {
-  const str = String(value);
+  if (typeof value === "number") return String(value);
+  const str = value;
   const neutralized = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
   const escaped = neutralized.replace(/"/g, '""');
   if (/[,"\n\r]/.test(str) || neutralized !== str) {

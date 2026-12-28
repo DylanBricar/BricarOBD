@@ -21,7 +21,8 @@ export function useAutoUpdate() {
     return () => { mountedRef.current = false; };
   }, []);
 
-  const checkForUpdate = useCallback(async () => {
+  /** `silent`: at startup, being offline or up to date is not worth a message. */
+  const checkForUpdate = useCallback(async ({ silent = false } = {}) => {
     setState({ status: "checking" });
     try {
       const result = await check();
@@ -36,6 +37,10 @@ export function useAutoUpdate() {
         });
       } else {
         devInfo("updater", "App is up to date");
+        if (silent) {
+          setState({ status: "idle" });
+          return;
+        }
         setState({ status: "upToDate" });
         // Reset to idle after 5s
         setTimeout(() => { if (mountedRef.current) setState({ status: "idle" }); }, 5000);
@@ -43,7 +48,7 @@ export function useAutoUpdate() {
     } catch (e) {
       if (!mountedRef.current) return;
       devError("updater", `Check failed: ${e}`);
-      setState({ status: "error", message: String(e) });
+      setState(silent ? { status: "idle" } : { status: "error", message: String(e) });
     }
   }, []);
 
@@ -84,7 +89,7 @@ export function useAutoUpdate() {
 
   // Check on mount (with 10s delay to not block startup)
   useEffect(() => {
-    const timer = setTimeout(checkForUpdate, 10000);
+    const timer = setTimeout(() => void checkForUpdate({ silent: true }), 10000);
     return () => clearTimeout(timer);
   }, [checkForUpdate]);
 

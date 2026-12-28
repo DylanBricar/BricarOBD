@@ -44,7 +44,6 @@ export function useAndroidBridge(
   baudRate: number,
   onConnectWifi: (host: string, port: number, bridgeToken?: string) => Promise<void>,
   onConnectBle: ((deviceName: string) => Promise<void>) | undefined,
-  onDisconnect: () => void,
   showToast: (message: string, type?: "success" | "error") => void,
 ) {
   const { t } = useTranslation();
@@ -112,15 +111,6 @@ export function useAndroidBridge(
     }
   }, [selectedUsbDevice, baudRate, onConnectWifi, showToast, t]);
 
-  const handleDisconnectUsb = useCallback(() => {
-    try {
-      getAndroidUsb()?.stopBridge();
-    } catch {
-      /* bridge may not be running */
-    }
-    onDisconnect();
-  }, [onDisconnect]);
-
   const handleScanBle = useCallback(async () => {
     try {
       const androidBle = getAndroidBle();
@@ -177,15 +167,6 @@ export function useAndroidBridge(
     }
   }, [selectedBleDevice, onConnectBle, onConnectWifi, showToast, t]);
 
-  const handleDisconnectBle = useCallback(() => {
-    try {
-      getAndroidBle()?.stopBridge();
-    } catch {
-      /* bridge may not be running */
-    }
-    onDisconnect();
-  }, [onDisconnect]);
-
   return {
     usbDevices,
     selectedUsbDevice,
@@ -195,9 +176,7 @@ export function useAndroidBridge(
     setSelectedBleDevice,
     handleScanUsb,
     handleConnectUsb,
-    handleDisconnectUsb,
     handleScanBle,
     handleConnectBle,
-    handleDisconnectBle,
   };
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { useConnectionStore, type ConnectionStatus, type VehicleInfo } from "./connection";
+import { refreshConnectionStatus, useConnectionStore, type ConnectionStatus, type VehicleInfo } from "./connection";
 import { invoke } from "@tauri-apps/api/core";
 
 vi.mock("@tauri-apps/api/core");
@@ -325,7 +325,8 @@ describe("useConnectionStore()", () => {
 
       expect(result.current.status).toBe("disconnected");
       expect(result.current.vehicle).toBeNull();
-      expect(result.current.port).toBe("");
+      // The adapter chosen by the user stays chosen.
+      expect(result.current.port).toBe("COM1");
     });
 
     it("preserves availablePorts on disconnect", async () => {
@@ -440,7 +441,7 @@ describe("useConnectionStore()", () => {
   });
 
   describe("connectDemo()", () => {
-    it("activates demo mode when invoke fails, uses fallback vehicle", async () => {
+    it("shows the refusal instead of inventing a demo vehicle", async () => {
       const mockInvoke = vi.mocked(invoke);
       mockInvoke.mockRejectedValue(new Error("Demo unavailable"));
 
@@ -450,8 +451,9 @@ describe("useConnectionStore()", () => {
         await result.current.connectDemo();
       });
 
-      expect(result.current.status).toBe("demo");
-      expect(result.current.vehicle?.make).toBe("Demo");
+      expect(result.current.status).toBe("error");
+      expect(result.current.vehicle).toBeNull();
+      expect(result.current.error).toContain("Demo unavailable");
     });
 
     it("uses backend demo vehicle if available", async () => {
@@ -475,6 +477,36 @@ describe("useConnectionStore()", () => {
 
       expect(result.current.status).toBe("demo");
       expect(result.current.vehicle).toEqual(demoVehicle);
+    });
+  });
+
+  describe("refreshConnectionStatus()", () => {
+    const connectedTo = (backendStatus: string) => {
+      vi.mocked(invoke).mockResolvedValue(backendStatus);
+      const { result } = renderHook(() => useConnectionStore());
+      act(() => result.current.setStatus("connected"));
+      return result;
+    };
+
+    it("shows that the adapter was unplugged", async () => {
+      const result = connectedTo("disconnected");
+      await act(() => refreshConnectionStatus());
+      expect(result.current.status).toBe("error");
+      expect(result.current.vehicle).toBeNull();
+    });
+
+    it("keeps the connection when the backend still has it", async () => {
+      const result = connectedTo("connected");
+      await act(() => refreshConnectionStatus());
+      expect(result.current.status).toBe("connected");
+    });
+
+    it("never touches the demo", async () => {
+      const result = connectedTo("disconnected");
+      act(() => result.current.setStatus("demo"));
+      await act(() => refreshConnectionStatus());
+      expect(result.current.status).toBe("demo");
+      act(() => result.current.setStatus("disconnected"));
     });
   });
 

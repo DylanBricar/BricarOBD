@@ -60,6 +60,17 @@ describe("useAutoUpdate", () => {
     clearTimeoutSpy.mockRestore();
   });
 
+  it.each([
+    ["offline", () => vi.mocked(check).mockRejectedValue(new Error("offline"))],
+    ["up to date", () => vi.mocked(check).mockResolvedValue(null)],
+  ])("says nothing at startup when %s", async (_name, prepare) => {
+    prepare();
+    const { result } = renderHook(() => useAutoUpdate());
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(check).toHaveBeenCalledOnce();
+    expect(result.current.state).toEqual({ status: "idle" });
+  });
+
   describe("checkForUpdate", () => {
     it("transitions to checking status", async () => {
       vi.mocked(check).mockImplementation(
