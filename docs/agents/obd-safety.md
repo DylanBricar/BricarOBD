@@ -12,10 +12,10 @@ Enforced in `src-tauri/src/obd/safety.rs` (`SafetyGuard`, default-deny).
   `SafetyGuard::check_command()` for normal commands and
   `check_command_advanced()` only for the Advanced page.
 - Mode 04 (Clear DTCs) requires the SafetyGuard check plus a frontend
-  confirmation dialog. On a real vehicle, clear DTCs only on a bench vehicle with
+  confirmation dialog. It reports `UNVERIFIED` when the codes cannot be read back. On a real vehicle, clear DTCs only on a bench vehicle with
   explicit authorization.
 - Raw console: default-deny; allow only explicitly listed read-only diagnostic
-  services; block raw AT commands. Dangerous AT commands (ATMA, ATBD, ATBI, ATPP,
+  services; block raw AT commands and anything that is not hexadecimal. Dangerous AT commands (ATMA, ATBD, ATBI, ATPP,
   ATWS) are always blocked.
 - Wi-Fi adapters: accept only private or link-local IP addresses.
 - File I/O: never trust frontend paths; sanitize filenames and validate that the

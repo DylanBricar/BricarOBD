@@ -13,7 +13,7 @@
   <img src="https://img.shields.io/github/v/release/DylanBricar/BricarOBD?style=flat-square&color=06B6D4" alt="Version" />
   <img src="https://img.shields.io/badge/rust-1.98.0-orange?style=flat-square" alt="Rust" />
   <img src="https://img.shields.io/badge/tauri-2.x-blue?style=flat-square" alt="Tauri" />
-  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android%20%7C%20iOS-green?style=flat-square" alt="Platforms" />
+  <img src="https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux%20%7C%20Android-green?style=flat-square" alt="Platforms" />
   <img src="https://img.shields.io/badge/i18n-FR%20%7C%20EN-purple?style=flat-square" alt="Languages" />
 </p>
 
@@ -23,10 +23,10 @@
 
 ### Database
 - **3.17M operations** from DDT2000 database (PSA, VAG, BMW, Mercedes, Renault, Toyota, Honda, Hyundai/Kia, Fiat, Ford, Mazda, Subaru, Volvo)
-- **8,807 DTC codes** with descriptions + 415 repair tips
+- **8,645 DTC codes** with descriptions and repair tips
 - **70 standard OBD-II PIDs** with real-time gauges and charts
 - **391 manufacturer-specific DIDs** (PSA 204, Mercedes 30, Hyundai 29, Ford 20, etc.)
-- **83 WMI codes** for VIN decoding across 39 manufacturers
+- **99 WMI codes** for VIN decoding
 - **90 vehicle profiles** with ECU mappings
 
 ### Connection
@@ -40,7 +40,7 @@
 - **TesterPresent keep-alive** for ECU sleep prevention
 
 ### Safety
-- **SafetyGuard** with 12 blocked UDS services (default-deny policy)
+- **SafetyGuard** with a default-deny policy: only listed read services are sent
 - ECU write, actuator and regeneration operations remain disabled until an exact verified vehicle/ECU profile is available
 - Always blocked: ECUReset (0x11), SecurityAccess (0x27), Download/Upload (0x34-0x37)
 - Raw console restricted to explicitly allowlisted read-only diagnostic services; raw AT commands are blocked
@@ -48,7 +48,7 @@
 
 ### Interface
 - **Bilingual FR/EN** with full i18n
-- **Glassmorphic automotive theme** with dark mode
+- **Glassmorphic automotive theme**, light and dark
 - **8 pages**: Connection, Dashboard, Live Data, DTC, ECU Info, Monitors, History, Advanced
 - **Developer console** with real-time TX/RX serial logs
 - **CSV export** for live data recordings and DTC reports
@@ -71,18 +71,19 @@
 src/                          # React frontend
   pages/                      #   8 tab pages
   components/                 #   Reusable UI (Toast, DevConsole, Charts)
-  hooks/                      #   Custom hooks (useToast)
+  hooks/                      #   Connection, recording, DTC actions, settings, updates
   stores/                     #   State (connection.ts, vehicle.ts)
   lib/                        #   Utils, i18n, devlog
 
 src-tauri/src/                # Rust backend
   obd/                        #   OBD protocol layer
-    connection.rs             #     ELM327 + OBDTransport trait
+    connection/               #     ELM327 + OBDTransport trait
+    frames.rs                 #     ISO-TP and multi-ECU answers
     transport.rs              #     Serial/WiFi/BLE transports
-    safety.rs                 #     SafetyGuard (12 blocked services)
+    safety.rs                 #     SafetyGuard (default-deny)
     pid.rs                    #     70 PID definitions + decoders
     dtc.rs                    #     DTC parsing (OBD + UDS)
-    vin.rs                    #     VIN decoding (83 WMI codes)
+    vin.rs                    #     VIN decoding (99 WMI codes)
     ecu_profiles.rs           #     391 DIDs + ECU maps
     anomaly.rs                #     Real-time anomaly detection
     demo.rs                   #     Demo data generator

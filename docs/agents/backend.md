@@ -33,7 +33,8 @@ Applies to `src-tauri/**/*.rs`. Safety rules are in [obd-safety.md](obd-safety.m
 - Flush the buffer before each init strategy; 30 ms inter-command delay.
 - Read in 256-byte chunks, never byte by byte.
 - Filter response noise: SEARCHING, BUS INIT, NO DATA, CAN ERROR, BUFFER FULL,
-  BUS BUSY. Reset CAN headers (`ATSH7DF`) after ECU-specific commands.
+  BUS BUSY. An echo, a truncated ISO-TP message or an unexpected service is an
+  error, not data (`obd/frames.rs`). Reset CAN headers (`ATSH7DF`) after ECU-specific commands.
 
 ## Data and performance
 

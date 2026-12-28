@@ -23,7 +23,7 @@ Applies to `src/**/*.{ts,tsx}`.
 - `stopPolling()` clears `pidData`; reset `selectedPids` when `pidData` goes from
   0 to N (reconnect), detected with a ref.
 - Cap buffers: PID history 120, logs 5000; DTC history is saved to
-  `localStorage`. Keep large buffers (`recordBufferRef`) in refs, not state.
+  `localStorage` per VIN, never in demo mode. Keep large buffers in refs, not state.
 - Cancel pending `invoke()` calls on unmount when possible. Do not create
   objects or arrays inline in JSX; render only visible items of large lists.
 - Use `useMemo` for expensive derived lists and `useCallback` for handlers passed
@@ -35,19 +35,30 @@ Applies to `src/**/*.{ts,tsx}`.
 - Always call the real backend with `invoke()`; never fake backend calls.
 - Blob URL downloads do not work in the Tauri webview: use
   `invoke("save_csv_file")`.
-- `window.open()` does not work: use an anchor with `target="_blank"`.
+- `window.open()` does not work: use `openUrl()` from the opener plugin. Its
+  allowed addresses are in `src-tauri/capabilities/default.json`.
 - The database is initialized at Rust startup; commands can be called at once.
+
+## Diagnostic truth
+
+- Every vehicle read has a `ReadState` (`unread`, `done`, `failed`). Show "no
+  fault" or "no result" only when it is `done`; use `ReadNotice` for a failure.
+- `clear_dtcs` returns `OK`, `PARTIAL` or `UNVERIFIED`; say which, then read again.
+- Do not clamp or round a measured value into another one: `CircularGauge` limits
+  the arc only, `formatMeasure()` chooses the decimals.
+- An answer that arrives after a disconnection or a vehicle change is dropped.
 
 ## UI patterns
 
 - Toast: `{ message; type: "success" | "error" }`, green/red, X button,
   auto-dismiss after 5 s with the timer cleared on cleanup.
 - Dev Console: prefix logs with `[BricarOBD]`; backend logs are polled with
-  `invoke("get_dev_logs")` every 500 ms.
+  `invoke("get_dev_logs", { sinceIndex })` every 500 ms; it returns `nextIndex`.
 - Polling interval configurable 500 ms-5 s; Recharts real-time charts use
   `isAnimationActive={false}`; debounce searches over large datasets.
 - Tailwind utilities; custom classes only in `globals.css` `@layer components`;
-  theme colors use the `obd-*` prefix. Primary target 1280x800 desktop,
+  theme colors use the `obd-*` prefix and are CSS variables for each theme (never
+  `text-white` or a hexadecimal color). Dialogs use `components/Dialog.tsx`. Primary target 1280x800 desktop,
   mobile-first responsive. Nav items use `w-full border border-transparent`.
 - Naming: pages and components PascalCase, stores and utils camelCase.
 - Split components approaching 400 lines into `components/` with clear props.
