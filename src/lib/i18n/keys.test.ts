@@ -29,6 +29,10 @@ describe("translations", () => {
     expect(used.filter((key) => !(key in fr))).toEqual([]);
   });
 
+  it("never present a clear as covering every control unit", () => {
+    for (const texts of [fr, en]) expect(texts["dtc.clearSuccess"]).toContain("ABS");
+  });
+
   it("exist for every monitor named by the backend", () => {
     const used = findKeys(backend, /"(monitors\.\w+)"/g);
     expect(used.length).toBeGreaterThan(10);
