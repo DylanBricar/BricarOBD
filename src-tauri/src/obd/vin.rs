@@ -11,7 +11,8 @@ static WMI_DATABASE: LazyLock<Value> = LazyLock::new(|| {
 pub fn decode_vin(vin: &str) -> VinInfo {
     let vin = vin.trim().to_uppercase();
     let (make, country) = identify_make(&vin);
-    let year = decode_year(&vin);
+    let current_year = chrono::Utc::now().year() as u16;
+    let year = decode_year(&vin, current_year);
 
     VinInfo {
         vin: vin.clone(),
@@ -60,7 +61,7 @@ fn identify_make(vin: &str) -> (String, String) {
 
 /// Decode model year from VIN position 10
 /// VIN year codes repeat every 30 years — if decoded year is in the future, subtract 30
-fn decode_year(vin: &str) -> u16 {
+fn decode_year(vin: &str, current_year: u16) -> u16 {
     if vin.len() < 10 {
         return 0;
     }
@@ -102,7 +103,6 @@ fn decode_year(vin: &str) -> u16 {
 
     // Handle 30-year VIN cycle: if year is beyond next model year, it's from the previous cycle
     if raw_year > 0 {
-        let current_year = chrono::Utc::now().year() as u16;
         if raw_year > current_year + 1 {
             raw_year - 30
         } else {
@@ -144,43 +144,49 @@ mod tests {
     fn test_decode_year_letter_codes() {
         // Position 10 (0-indexed 9) holds the year code
         // Need exactly 10 characters, year code at index 9
-        assert_eq!(decode_year("AAAAAAAAAA"), 2010); // pos 9 = 'A'
-        assert_eq!(decode_year("AAAAAAAAAB"), 2011); // pos 9 = 'B'
-        assert_eq!(decode_year("AAAAAAAAAC"), 2012); // pos 9 = 'C'
-        assert_eq!(decode_year("AAAAAAAAAH"), 2017); // pos 9 = 'H'
-        assert_eq!(decode_year("AAAAAAAAAJ"), 2018); // pos 9 = 'J'
-        assert_eq!(decode_year("AAAAAAAAAL"), 2020); // pos 9 = 'L'
-        assert_eq!(decode_year("AAAAAAAAAP"), 2023); // pos 9 = 'P'
-        assert_eq!(decode_year("AAAAAAAAAS"), 2025); // pos 9 = 'S'
-        assert_eq!(decode_year("AAAAAAAAAV"), 2027); // pos 9 = 'V' — 2027 ≤ current+1, model year ahead OK
-        assert_eq!(decode_year("AAAAAAAAAW"), 1998); // pos 9 = 'W' — 2028 > current+1, wraps to 1998
-        assert_eq!(decode_year("AAAAAAAAAY"), 2000); // pos 9 = 'Y' — 2030 > current+1, wraps to 2000
+        assert_eq!(decode_year("AAAAAAAAAA", 2026), 2010); // pos 9 = 'A'
+        assert_eq!(decode_year("AAAAAAAAAB", 2026), 2011); // pos 9 = 'B'
+        assert_eq!(decode_year("AAAAAAAAAC", 2026), 2012); // pos 9 = 'C'
+        assert_eq!(decode_year("AAAAAAAAAH", 2026), 2017); // pos 9 = 'H'
+        assert_eq!(decode_year("AAAAAAAAAJ", 2026), 2018); // pos 9 = 'J'
+        assert_eq!(decode_year("AAAAAAAAAL", 2026), 2020); // pos 9 = 'L'
+        assert_eq!(decode_year("AAAAAAAAAP", 2026), 2023); // pos 9 = 'P'
+        assert_eq!(decode_year("AAAAAAAAAS", 2026), 2025); // pos 9 = 'S'
+        assert_eq!(decode_year("AAAAAAAAAV", 2026), 2027); // pos 9 = 'V' — 2027 ≤ current+1, model year ahead OK
+        assert_eq!(decode_year("AAAAAAAAAW", 2026), 1998); // pos 9 = 'W' — 2028 > current+1, wraps to 1998
+        assert_eq!(decode_year("AAAAAAAAAY", 2026), 2000); // pos 9 = 'Y' — 2030 > current+1, wraps to 2000
     }
 
     #[test]
     fn test_decode_year_numeric_codes() {
         // Position 9 (0-indexed) holds the year code
         // 30-year cycle: future years (> current+1) wrap to previous cycle
-        assert_eq!(decode_year("AAAAAAAAA1"), 2001); // 2031 > current+1 → 2001
-        assert_eq!(decode_year("AAAAAAAAA2"), 2002); // 2032 > current+1 → 2002
-        assert_eq!(decode_year("AAAAAAAAA5"), 2005); // 2035 > current+1 → 2005
-        assert_eq!(decode_year("AAAAAAAAA9"), 2009); // 2039 > current+1 → 2009
+        assert_eq!(decode_year("AAAAAAAAA1", 2026), 2001); // 2031 > current+1 → 2001
+        assert_eq!(decode_year("AAAAAAAAA2", 2026), 2002); // 2032 > current+1 → 2002
+        assert_eq!(decode_year("AAAAAAAAA5", 2026), 2005); // 2035 > current+1 → 2005
+        assert_eq!(decode_year("AAAAAAAAA9", 2026), 2009); // 2039 > current+1 → 2009
+    }
+
+    #[test]
+    fn year_code_follows_the_current_year() {
+        assert_eq!(decode_year("AAAAAAAAAW", 2026), 1998);
+        assert_eq!(decode_year("AAAAAAAAAW", 2027), 2028);
     }
 
     #[test]
     fn test_decode_year_short_vin() {
         // VIN shorter than 10 chars should return 0
-        assert_eq!(decode_year("123456789"), 0);
-        assert_eq!(decode_year(""), 0);
-        assert_eq!(decode_year("SHORT"), 0);
+        assert_eq!(decode_year("123456789", 2026), 0);
+        assert_eq!(decode_year("", 2026), 0);
+        assert_eq!(decode_year("SHORT", 2026), 0);
     }
 
     #[test]
     fn test_decode_year_invalid_character() {
         // Unknown character at position 10
-        assert_eq!(decode_year("AAAAAAAAA!"), 0);
-        assert_eq!(decode_year("AAAAAAAAA@"), 0);
-        assert_eq!(decode_year("AAAAAAAAA#"), 0);
+        assert_eq!(decode_year("AAAAAAAAA!", 2026), 0);
+        assert_eq!(decode_year("AAAAAAAAA@", 2026), 0);
+        assert_eq!(decode_year("AAAAAAAAA#", 2026), 0);
     }
 
     #[test]
