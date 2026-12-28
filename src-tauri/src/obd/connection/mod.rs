@@ -368,6 +368,35 @@ impl Elm327Connection {
         }
     }
 
+    /// Whether the vehicle uses OBD over CAN, the only bus with one address per ECU
+    pub(crate) fn is_can(&self) -> bool {
+        self.broadcast_header().is_some()
+    }
+
+    fn broadcast_header(&self) -> Option<&'static str> {
+        match self.protocol_num.as_str() {
+            "6" | "8" => Some("7DF"),
+            "7" | "9" => Some("DB33F1"),
+            _ => None,
+        }
+    }
+
+    /// Outside CAN the adapter builds the headers of the protocol itself. A CAN
+    /// address there would stay in place and silence every later request.
+    pub(crate) fn can_address_ecu(&self, address: &str) -> bool {
+        match self.protocol_num.as_str() {
+            "6" | "8" => address.len() == 3,
+            "7" | "9" => matches!(address.len(), 6 | 8),
+            _ => false,
+        }
+    }
+
+    /// Whether the vehicle still answers the request that every vehicle supports
+    pub(crate) fn vehicle_answers(&mut self) -> bool {
+        self.send_command_timeout("0100", 5000)
+            .is_ok_and(|response| self.check_valid_pid_response(&response, "41 00"))
+    }
+
     /// Set CAN header for a specific ECU address (e.g. "7E0")
     pub fn set_ecu_header(&mut self, address: &str) -> Result<(), String> {
         // Validate address is strictly hex (3-8 chars) to prevent AT command injection via \r
@@ -376,6 +405,12 @@ impl Elm327Connection {
             || !address.chars().all(|c| c.is_ascii_hexdigit())
         {
             return Err(format!("Invalid ECU address: {}", address));
+        }
+        if !self.can_address_ecu(address) {
+            return Err(format!(
+                "ECU {address} cannot be addressed on protocol {:?}",
+                self.protocol_num
+            ));
         }
         if !self.headers_on && !self.set_headers(true) {
             return Err("Failed to enable ELM headers".to_string());
@@ -386,8 +421,8 @@ impl Elm327Connection {
 
     /// Reset headers to broadcast mode
     pub fn reset_headers(&mut self) -> Result<(), String> {
-        if matches!(self.protocol_num.as_str(), "6" | "7" | "8" | "9") {
-            self.send_command("ATSH7DF")?;
+        if let Some(header) = self.broadcast_header() {
+            self.send_command(&format!("ATSH{header}"))?;
         }
         if !self.set_headers(false) {
             return Err("Failed to disable ELM headers".to_string());

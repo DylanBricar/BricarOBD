@@ -34,7 +34,11 @@ Applies to `src-tauri/**/*.rs`. Safety rules are in [obd-safety.md](obd-safety.m
 - Read in 256-byte chunks, never byte by byte.
 - Filter response noise: SEARCHING, BUS INIT, NO DATA, CAN ERROR, BUFFER FULL,
   BUS BUSY. An echo, a truncated ISO-TP message or an unexpected service is an
-  error, not data (`obd/frames.rs`). Reset CAN headers (`ATSH7DF`) after ECU-specific commands.
+  error, not data (`obd/frames.rs`). Reset CAN headers (`ATSH7DF`,
+  or `ATSHDB33F1` on 29-bit CAN) after ECU-specific commands. Outside CAN never set a
+  header: the adapter builds it, and a CAN address there silences the vehicle.
+- "No code" needs a complete Mode 03 answer. Outside CAN, `NO DATA` counts only when
+  `0100` answers right after. An empty UDS answer from another ECU proves nothing.
 
 ## Data and performance
 

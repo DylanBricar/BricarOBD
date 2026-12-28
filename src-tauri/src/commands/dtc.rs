@@ -56,6 +56,8 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Result<Vec<DtcCode>, String>
         }
 
         // ====== UDS 0x19 — Read DTC by Status Mask ======
+        // Adds the codes of the other ECUs. Only Mode 03 can confirm "no code": an
+        // empty answer from one ECU says nothing about the engine controller.
         for addr in super::UDS_ECU_ADDRESSES {
             dev_log::log_debug("dtc", &format!("Probing UDS DTC at {}", addr));
 
@@ -72,9 +74,6 @@ pub async fn read_all_dtcs(lang: Option<String>) -> Result<Vec<DtcCode>, String>
             if let Ok(response) =
                 with_real_connection(|conn| conn.send_command_timeout("1902FF", timeout_ms))
             {
-                if is_uds_dtc_list_complete(&response, 0x02) {
-                    confirmed_codes_read = true;
-                }
                 let uds_dtcs =
                     dtc::parse_uds_dtc_response(&response, 0x02, &format!("UDS 0x19 ({addr})"), lang);
                 if !uds_dtcs.is_empty() {
@@ -183,13 +182,6 @@ fn uds_source_address(source: &str) -> Option<String> {
     Some(address.trim_end_matches(')').to_string())
 }
 
-fn is_uds_dtc_list_complete(response: &str, sub_function: u8) -> bool {
-    let messages = frames::assemble(response, &[0x59, sub_function]);
-    !messages.is_empty()
-        && !frames::is_truncated(response)
-        && messages.iter().all(|message| message.complete)
-}
-
 /// Read DTCs from a specific OBD mode with retry logic
 pub(super) fn read_dtc_mode_with_retry(
     mode: &str,
@@ -208,8 +200,11 @@ pub(super) fn read_dtc_mode_with_retry(
         }
         last_result = with_real_connection(|conn| {
             let response = conn.send_command_timeout(mode, 5000)?;
-            let on_can = matches!(conn.protocol_num.as_str(), "6" | "7" | "8" | "9");
-            interpret_dtc_mode(&response, on_can, status.clone(), source, lang)
+            // A CAN engine controller always answers Mode 03, even without a code.
+            // Older protocols may stay silent, but so does a vehicle switched off.
+            let is_silence_healthy =
+                response.contains("NO DATA") && !conn.is_can() && conn.vehicle_answers();
+            interpret_dtc_mode(&response, is_silence_healthy, status.clone(), source, lang)
         });
         match &last_result {
             Ok(read) if read.complete => break,
@@ -223,17 +218,14 @@ pub(super) fn read_dtc_mode_with_retry(
 /// Tell "no code" apart from "no answer"
 fn interpret_dtc_mode(
     response: &str,
-    on_can: bool,
+    is_silence_healthy: bool,
     status: DtcStatus,
     source: &str,
     lang: &str,
 ) -> Result<DtcModeRead, String> {
     let messages = frames::assemble(response, &[dtc::dtc_response_service(&status)]);
     if messages.is_empty() {
-        // A CAN engine controller always answers Mode 03, even without a code.
-        // Older protocols are allowed to stay silent when there is none.
-        let silence_means_no_code = response.contains("NO DATA") && !on_can;
-        return if silence_means_no_code {
+        return if is_silence_healthy {
             Ok(DtcModeRead {
                 dtcs: Vec::new(),
                 complete: true,
@@ -253,36 +245,41 @@ fn interpret_dtc_mode(
 mod tests {
     use super::*;
 
-    fn interpret(response: &str, on_can: bool) -> Result<DtcModeRead, String> {
-        interpret_dtc_mode(response, on_can, DtcStatus::Active, "OBD Mode 03", "en")
+    fn interpret(response: &str, is_silence_healthy: bool) -> Result<DtcModeRead, String> {
+        interpret_dtc_mode(
+            response,
+            is_silence_healthy,
+            DtcStatus::Active,
+            "OBD Mode 03",
+            "en",
+        )
     }
 
     #[test]
     fn a_silent_or_unreadable_vehicle_is_not_a_vehicle_without_faults() {
-        assert!(interpret("NO DATA", true).is_err());
-        assert!(interpret("", true).is_err());
-        assert!(interpret("", false).is_err());
-        assert!(interpret("7E8 03 7F 03 11", true).is_err());
+        for response in ["NO DATA", "", "7E8 03 7F 03 11"] {
+            assert!(interpret(response, false).is_err(), "{response}");
+        }
     }
 
     #[test]
     fn an_answer_without_code_is_a_complete_read() {
-        for (response, on_can) in [
-            ("43 00", true),
+        for (response, is_silence_healthy) in [
+            ("43 00", false),
             ("43 00 00 00 00 00 00", false),
-            ("NO DATA", false),
+            ("NO DATA", true),
         ] {
-            let read = interpret(response, on_can).expect("readable answer");
+            let read = interpret(response, is_silence_healthy).expect("readable answer");
             assert!(read.dtcs.is_empty() && read.complete, "{response}");
         }
     }
 
     #[test]
     fn a_lost_frame_keeps_the_codes_but_is_reported_as_incomplete() {
-        let read = interpret("7E8 10 0A 43 04 01 23 04 56", true).expect("first frame");
+        let read = interpret("7E8 10 0A 43 04 01 23 04 56", false).expect("first frame");
         assert_eq!(read.dtcs.len(), 2);
         assert!(!read.complete);
-        assert!(!interpret("43 01 01 23\n<TIMEOUT", true).unwrap().complete);
+        assert!(!interpret("43 01 01 23\n<TIMEOUT", false).unwrap().complete);
     }
 
     #[test]

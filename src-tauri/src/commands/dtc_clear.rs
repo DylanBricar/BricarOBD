@@ -6,16 +6,9 @@ use crate::obd::{dev_log, frames, Elm327Connection};
 use std::time::Duration;
 use tauri::command;
 
-/// Check if current protocol supports UDS (CAN: 6,7,8,9,A,B,C — KWP: 4,5)
+/// UDS services addressed to one ECU only exist on CAN
 fn is_uds_capable_protocol() -> bool {
-    with_real_connection(|conn| {
-        let proto = conn.protocol_num.as_str();
-        Ok(matches!(
-            proto,
-            "4" | "5" | "6" | "7" | "8" | "9" | "A" | "B" | "C"
-        ))
-    })
-    .unwrap_or(false)
+    with_real_connection(|conn| Ok(conn.is_can())).unwrap_or(false)
 }
 
 /// Why a clear request did not succeed
@@ -109,7 +102,7 @@ fn verification_result(read: &Result<DtcModeRead, String>) -> &'static str {
 
 fn attempt_clear() -> Result<(), ClearFailure> {
     type Strategy = (&'static str, bool, fn() -> Result<(), ClearFailure>);
-    // UDS services and sessions only exist on CAN and KWP
+    // UDS services and sessions are only used on CAN
     let strategies: [Strategy; 4] = [
         ("Mode 04", false, clear_with_mode04),
         ("UDS 0x14 per ECU", true, clear_with_uds),
@@ -248,6 +241,9 @@ fn clear_with_uds() -> Result<(), ClearFailure> {
 /// These are pre-authorized by the SafetyGuard check at the `clear_dtcs` entry point.
 fn clear_uds_on_ecu(ecu_addr: &str) -> Result<(), ClearFailure> {
     on_connection(|conn| {
+        if !conn.can_address_ecu(ecu_addr) {
+            return Err(ClearFailure::NoAnswer);
+        }
         conn.set_ecu_header(ecu_addr)?;
         if !conn.tester_present() {
             return Err(ClearFailure::NoAnswer);
